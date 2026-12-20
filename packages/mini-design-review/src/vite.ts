@@ -49,8 +49,6 @@ export function designReview(options: DesignReviewOptions = {}): Plugin[] {
   return [sourcePlugin(options), runtimePlugin(options)];
 }
 
-// The file path behind a module id, or null when the id is not plain source
-// (`?raw`, `?url`, virtual modules, dependencies).
 export function sourceFileOf(
   id: string,
   {
@@ -121,7 +119,6 @@ function runtimePlugin(options: DesignReviewOptions): Plugin {
     load(id) {
       if (id === VIRTUAL_NOOP) return "export {};";
       if (id !== VIRTUAL_CLIENT) return null;
-      // Dynamic, so the UI is its own chunk and never delays the app's entry.
       return `import(${JSON.stringify(RUNTIME_ENTRY)}).then((m) => m.start(${runtimeOptions}));\n`;
     },
     // Only fires for apps that have an index.html. "pre" so the build bundles

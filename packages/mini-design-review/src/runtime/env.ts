@@ -1,5 +1,3 @@
-// What the page was viewed with when a comment was written, so a fix can be
-// checked under the same conditions.
 import type { ReviewEnv } from "./types.js";
 
 // First match wins: Edge, Opera and Samsung Internet also say "Chrome", and
@@ -13,8 +11,6 @@ const BROWSERS: [string, RegExp][] = [
   ["Safari", /\bVersion\/(\d+(?:\.\d+)?).*\bSafari\//],
 ];
 
-// Only iOS gets a version: desktop browsers and Android Chrome report a frozen
-// one. Android comes before Linux, and iOS before macOS ("like Mac OS X").
 const SYSTEMS: [string, RegExp][] = [
   ["Android", /\bAndroid\b/],
   ["iOS", /\b(?:iPhone|iPad|iPod)\b.*?\bOS (\d+)_/],

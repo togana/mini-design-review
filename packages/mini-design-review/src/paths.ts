@@ -28,9 +28,6 @@ export function resolveRoot(
   }
 }
 
-// POSIX path relative to the root, or null for a file outside it. Files
-// outside the root are left without an attribute rather than given an absolute
-// path, which would put the build machine's layout into the page.
 export function toSourcePath(
   file: string,
   root: string,

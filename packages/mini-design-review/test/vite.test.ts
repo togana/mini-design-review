@@ -16,8 +16,6 @@ import {
   sourceFileOf,
 } from "../src/vite.js";
 
-// The hooks in the shapes this package gives them. Vite types each hook as a
-// union of a function and an object, and calls them with its own context.
 interface Hooks {
   enforce: string;
   configResolved(config: { root: string }): void;
@@ -41,7 +39,6 @@ const server = { environment: { config: { consumer: "server" } } };
 describe("designReview()", () => {
   test("is inert when disabled", () => {
     const plugins = designReview({ enabled: false });
-    // Vite also allows a string `apply`; the inert plugin uses a function.
     expect(
       plugins.every((p) => (p.apply as () => boolean)() === false),
     ).toBeTruthy();
@@ -231,8 +228,6 @@ describe("runtime plugin", () => {
     expect(plugin.load(onServer)).toBe("export {};");
     const code = plugin.load(inBrowser);
     const [, entry] = code.match(/^import\((".*?")\)/)!;
-    // The entry sits next to this module: dist/runtime/index.js once built,
-    // and here, where the tests import src/, the .ts file beside it.
     const file: string = JSON.parse(entry);
     expect(file.endsWith("/runtime/index.js"), file).toBeTruthy();
     expect(existsSync(file.replace(/\.js$/, ".ts")), file).toBeTruthy();

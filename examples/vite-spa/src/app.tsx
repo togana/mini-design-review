@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Guide, Reference } from "example-shared";
 
-// A two-page app on history.pushState, to exercise client-side navigation.
 function usePath() {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {

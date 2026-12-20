@@ -1,7 +1,3 @@
-// The in-page comment UI: a toolbar, a comment mode that drops pins on
-// elements, thread popovers next to the pins, and an inbox panel.
-// Everything is drawn inside one closed shadow root, so the site's CSS cannot
-// restyle it and its CSS cannot leak out.
 import {
   type PinPoint,
   describe,
@@ -36,7 +32,6 @@ interface State {
   path: string;
   mode: "idle" | "comment";
   openId: string | null;
-  // The pin being placed, before its first comment is posted.
   draft: { anchor: ReviewAnchor; textarea?: HTMLTextAreaElement } | null;
   inbox: boolean;
   filter: "open" | "resolved";
@@ -62,7 +57,6 @@ interface Elements {
 const FOCUS_KEY = "mini-design-review:focus";
 const FOCUS_TTL_MS = 15_000;
 const PIN = 28;
-// Keep in step with the narrow-screen media query in styles.js.
 const NARROW = "(max-width: 640px)";
 
 const normPath = (p: string) =>
@@ -73,7 +67,6 @@ const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
 const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229;
 
-// `html` is only ever given the static icon markup.
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props?: Record<string, unknown> | null,
@@ -93,7 +86,6 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-// "src/routes/about.tsx:11:7" -> "routes/about.tsx:11"
 function shortSource(source: string): string {
   const m = /^(.*):(\d+):\d+$/.exec(source);
   if (!m) return source;
@@ -124,7 +116,6 @@ export function createApp({
     scrollToEnd: false,
   };
   const el = {} as Elements;
-  // Keyed by thread id, plus "draft"; looked up with the open id, which may be null.
   const pins = new Map<string | null, Pin>();
   const cleanups: (() => void)[] = [];
   let host: HTMLElement | null = null;
@@ -133,7 +124,6 @@ export function createApp({
   let frame = 0;
   let toastTimer: number | ReturnType<typeof setTimeout> = 0;
 
-  // ---------- data ----------
   const byTime = (a: ReviewThread, b: ReviewThread) =>
     a.createdAt - b.createdAt;
   const pageThreads = (path = state.path) =>
@@ -168,7 +158,6 @@ export function createApp({
     return relative.format(Math.round(seconds / 86400), "day");
   }
 
-  // ---------- small pieces ----------
   const iconBtn = (
     icon: Icon,
     label: string,
@@ -201,8 +190,6 @@ export function createApp({
     );
   }
 
-  // The id the copied prompt gives this thread, so a report that names it
-  // can be matched back here.
   function idChip(thread: ReviewThread) {
     const id = itemId(thread);
     return h(
@@ -252,7 +239,6 @@ export function createApp({
       textarea.style.height = `${Math.min(160, textarea.scrollHeight + 2)}px`;
       placePopover();
     });
-    // Plain Enter stays a newline: it also confirms IME conversions.
     textarea.addEventListener("keydown", (e) => {
       if (composing(e)) return;
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -281,7 +267,6 @@ export function createApp({
     );
   }
 
-  // ---------- dock (toolbar) ----------
   function renderDock() {
     const tool = (
       icon: Icon,
@@ -373,13 +358,11 @@ export function createApp({
     copyText(text, t.copied(count));
   }
 
-  // ---------- pins ----------
   function renderPins() {
     pins.clear();
     const nodes: HTMLElement[] = [];
     pageThreads().forEach((thread, index) => {
       const active = thread.id === state.openId;
-      // Resolved threads leave the page; they come back while open from the inbox.
       if (!active && (state.hidden || thread.resolvedAt)) return;
       const first = thread.comments[0]?.text ?? "";
       const node = h(
@@ -409,8 +392,6 @@ export function createApp({
     if (!frame) frame = requestAnimationFrame(layout);
   };
 
-  // Positions only: runs on scroll, resize and DOM changes without rebuilding
-  // anything, so text being typed in a popover is never lost.
   function layout() {
     frame = 0;
     if (!mounted) return;
@@ -450,7 +431,6 @@ export function createApp({
     card.style.transform = `translate(${Math.round(clamp(left, 8, vw - width - 8))}px, ${Math.round(clamp(top, 8, vh - height - 8))}px)`;
   }
 
-  // ---------- popover ----------
   function renderPopover() {
     let card: HTMLElement | null = null;
     if (state.draft) {
@@ -670,7 +650,6 @@ export function createApp({
     renderInbox();
   }
 
-  // From the inbox: go to the thread's page if needed, then show it.
   function openThread(thread: ReviewThread) {
     if (normPath(thread.path) !== state.path) {
       try {
@@ -721,11 +700,9 @@ export function createApp({
     try {
       sessionStorage.removeItem(FOCUS_KEY);
     } catch {}
-    // The page's own content may still be rendering.
     if (fresh && thread) setTimeout(() => mounted && openThread(thread), 250);
   }
 
-  // ---------- inbox ----------
   function renderInbox() {
     if (!state.inbox) return el.inbox.replaceChildren();
     const all = scopeThreads();
@@ -852,8 +829,6 @@ export function createApp({
         class: `item${thread.id === state.openId ? " current" : ""}`,
         type: "button",
         onclick: () => {
-          // On a phone the list is a sheet over the page, so step out of the
-          // way of the comment it opens.
           if (state.inbox && window.matchMedia?.(NARROW).matches) toggleInbox();
           openThread(thread);
         },
@@ -880,9 +855,6 @@ export function createApp({
     );
   }
 
-  // ---------- comment mode ----------
-  // The overlay takes every pointer event while comment mode is on, so the
-  // page itself never sees the click that drops a pin.
   function elementUnder(x: number, y: number): Element {
     for (const node of document.elementsFromPoint(x, y)) {
       if (node === host) continue;
@@ -924,8 +896,6 @@ export function createApp({
     renderPopover();
   }
 
-  // Wheel events land on the overlay, which scrolls the document but not a
-  // scrollable panel underneath; pass them on to the panel.
   function forwardWheel(e: WheelEvent) {
     for (
       let node: Element | null = elementUnder(e.clientX, e.clientY);
@@ -949,7 +919,6 @@ export function createApp({
     }
   }
 
-  // ---------- keyboard ----------
   function escape() {
     if (state.draft || state.openId) {
       closePopover();
@@ -981,8 +950,6 @@ export function createApp({
     k: () => stepThread(-1),
   };
 
-  // Single keys, never while typing and never with a modifier, so the
-  // browser's and the site's own combinations keep working.
   function shortcut(e: KeyboardEvent) {
     if (
       !shortcuts ||
@@ -1000,13 +967,10 @@ export function createApp({
   }
 
   function onKey(e: KeyboardEvent) {
-    // Keys typed into this UI are handled on the shadow root.
     if (composing(e) || e.composedPath().includes(host!)) return;
     if (e.key === "Escape" ? escape() : shortcut(e)) e.stopPropagation();
   }
 
-  // ---------- navigation ----------
-  // Comments are per pathname. Client-side routers change it without a load.
   function checkPath() {
     const path = normPath(location.pathname);
     if (path === state.path) return;
@@ -1054,8 +1018,6 @@ export function createApp({
     if (mounted) return;
     mounted = true;
     host = document.createElement("mini-design-review");
-    // Inline and !important: the host sits in the site's DOM, where the site's
-    // rules could otherwise reach it.
     const hostStyle = {
       all: "initial",
       position: "fixed",
@@ -1068,7 +1030,6 @@ export function createApp({
     for (const [name, value] of Object.entries(hostStyle))
       host.style.setProperty(name, value, "important");
     root = host.attachShadow({ mode: "closed" });
-    // Constructable stylesheets are not subject to CSP style-src.
     try {
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(CSS_TEXT);
@@ -1104,7 +1065,6 @@ export function createApp({
     listen(el.overlay, "pointerleave", () => (el.highlight.hidden = true));
     listen(el.overlay, "click", pick);
     listen(el.overlay, "wheel", forwardWheel, { passive: false });
-    // Keys typed in this UI must not trigger the site's shortcuts.
     listen(root, "keydown", (e) => {
       if (!composing(e)) e.key === "Escape" ? escape() : shortcut(e);
       e.stopPropagation();
@@ -1159,7 +1119,6 @@ export function createApp({
     cleanups.push(
       store.subscribe(() => {
         state.threads = store.load();
-        // Do not throw away a reply that is being typed.
         const typing = [...el.popover.querySelectorAll("textarea")].some((x) =>
           x.value.trim(),
         );

@@ -1,5 +1,3 @@
-// The comment UI. Started by `import "mini-design-review/client"` when the
-// Vite plugin is enabled, or by calling start() yourself.
 import { createLocalStore } from "./store.js";
 import type { ReviewApp, StartOptions } from "./types.js";
 import { createApp } from "./ui.js";

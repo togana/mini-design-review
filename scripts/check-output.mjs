@@ -1,4 +1,3 @@
-// Lists every source attribute found in the built chunks of an example.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 

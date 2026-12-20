@@ -1,6 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
-// The loader reports "not found", so this route shows its notFoundComponent.
 export const Route = createFileRoute("/missing")({
   loader: () => {
     throw notFound();

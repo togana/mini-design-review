@@ -1,5 +1,3 @@
-// A comment-bubble cursor for comment mode; falls back to a crosshair where a
-// CSP blocks data: images.
 const CURSOR = encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M3 25V9a7 7 0 0 1 7-7h8a7 7 0 0 1 7 7v6a7 7 0 0 1-7 7H8z" fill="#2563eb" stroke="#fff" stroke-width="2"/><path d="M14 8v8M10 12h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
 );
@@ -43,7 +41,6 @@ svg { display: block; }
 .chip { min-width: 0; flex: 0 1 auto; padding: 2px 6px; border-radius: 5px; background: var(--field); color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button.chip:hover { color: var(--fg); }
 .card-head .chip + .chip { margin-left: 4px; }
-/* The id stays whole, so a reported id can be matched by eye; it gives way only to the wider delete confirmation. */
 .chip.id { flex-shrink: 0; }
 .card-head.confirming .chip.id { flex-shrink: 1; }
 .spacer { flex: 1; }
@@ -114,7 +111,6 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
 .badge { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; line-height: 1; }
 .toast { position: fixed; z-index: 7; left: 50%; bottom: 72px; translate: -50% 0; padding: 6px 12px; border-radius: 999px; background: rgba(17,17,17,.94); color: #fff; font-size: 12px; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .pin { transition: none; } }
-/* Narrow screens: the list becomes a sheet above the toolbar, with larger text and touch targets. */
 @media (max-width: 640px) {
   .inbox { top: auto; left: 8px; right: 8px; bottom: 72px; width: auto; max-width: none; height: min(70vh, 560px); max-height: calc(100vh - 88px); font-size: 15px; }
   .inbox-title { font-size: 16px; }

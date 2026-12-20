@@ -1,5 +1,3 @@
-// The shapes the runtime stores and exposes.
-
 export interface ReviewComment {
   id: string;
   text: string;
@@ -16,7 +14,7 @@ export interface ReviewEnv {
   scheme: "dark" | "light";
 }
 
-/** Where a thread is attached: see anchor.ts. */
+/** Where a thread is attached: the source position from the build, a structural selector as a fallback, and the clicked point inside the element. */
 export interface ReviewAnchor {
   source: string | null;
   sourceDepth: number;

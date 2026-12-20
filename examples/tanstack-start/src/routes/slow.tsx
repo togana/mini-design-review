@@ -1,7 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// The loader takes a while, so navigating here from another page shows the
-// pendingComponent first.
 export const Route = createFileRoute("/slow")({
   loader: async () => {
     await new Promise((resolve) => setTimeout(resolve, 6000));

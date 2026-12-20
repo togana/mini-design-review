@@ -1,12 +1,8 @@
 import MagicString, { type SourceMap } from "magic-string";
-// The parser Vite 8 ships with, so the plugin adds no parser of its own.
 import { parseSync } from "vite";
 
-// One attribute per element: `<path>:<line>:<column>`, 1-based, pointing at
-// the `<` of the opening tag. The runtime reads the same name.
 export const SOURCE_ATTR = "data-mdr-src";
 
-// Elements that have no box of their own, or that React hoists or dedupes.
 const SKIPPED = new Set([
   "html",
   "head",
@@ -20,7 +16,6 @@ const SKIPPED = new Set([
   "template",
 ]);
 
-// The parts of the parser's JSX nodes that are read here.
 interface JSXElementNode {
   type: "JSXElement";
   openingElement: {
@@ -78,7 +73,6 @@ export function annotateJsx(
     )
       return;
     const { line, column } = lineColumn(lineStarts, opening.start);
-    // Right after the tag name, so a later `{...props}` can still override it.
     s.appendLeft(name.end, ` ${SOURCE_ATTR}="${file}:${line}:${column}"`);
     changed = true;
   });

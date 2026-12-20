@@ -3,8 +3,6 @@ import { buildPrompt } from "../src/runtime/prompt.js";
 import { createLocalStore } from "../src/runtime/store.js";
 import type { ReviewThread } from "../src/runtime/types.js";
 
-// Stored threads may come from any store, so the fixture leaves fields out
-// and the tests below pass values of the wrong type on purpose.
 const thread = (over: object = {}) =>
   ({
     id: "a",

@@ -1,17 +1,12 @@
-// How a comment stays attached to an element: the source position the build
-// put on it, a structural selector as a fallback, and where inside the
-// element's box the pin was dropped.
 import type { ReviewAnchor } from "./types.js";
 
 export const SOURCE_ATTR = "data-mdr-src";
 
-/** The element an anchor points at now; `exact: false` means its annotated ancestor. */
 export interface Target {
   el: Element;
   exact: boolean;
 }
 
-/** Where a pin goes, in viewport coordinates. */
 export interface PinPoint {
   x: number;
   y: number;
@@ -23,11 +18,9 @@ const cssString = (value: string) => value.replace(/["\\]/g, "\\$&");
 const clamp01 = (n: number) =>
   Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 
-// React's useId() values (":r1:", "_r_1_", "«r1»") change between renders.
 const stableId = (id: string) =>
   !/[:«»]/.test(id) && !/^_?r_?[0-9a-z]+_?$/i.test(id);
 
-/** Nearest source position: on the element itself, else on an ancestor. */
 export function findSource(
   el: Element,
 ): { loc: string; depth: number; el: Element } | null {
@@ -69,7 +62,6 @@ export function selectorOf(el: Element): string {
   return parts.join(" > ");
 }
 
-/** Everything stored about the clicked element and the clicked point. */
 export function describe(
   el: Element,
   point: { x: number; y: number },
@@ -109,10 +101,6 @@ export function describe(
   };
 }
 
-/**
- * The element a stored anchor points at now. `exact: false` means only the
- * annotated ancestor could be found, not the element itself.
- */
 export function resolve(anchor: ReviewAnchor): Target | null {
   const bySource = () => {
     if (!anchor.source) return null;
@@ -131,9 +119,6 @@ export function resolve(anchor: ReviewAnchor): Target | null {
       return null;
     }
   };
-  // The source position survives DOM reshuffles; the selector survives the
-  // line numbers moving after an edit. Prefer whichever names the element
-  // itself.
   if (anchor.source && !anchor.sourceDepth) {
     const el = bySource() ?? bySelector();
     return el ? { el, exact: true } : null;
@@ -144,9 +129,6 @@ export function resolve(anchor: ReviewAnchor): Target | null {
   return owner ? { el: owner, exact: false } : null;
 }
 
-/** Viewport position of the pin for an anchor. */
-// True when the point lies outside a scrolling or clipping ancestor, i.e. the
-// spot the pin marks is scrolled out of view inside a panel.
 function isClipped(el: Element, x: number, y: number): boolean {
   for (
     let node: Element | null = el.parentElement;

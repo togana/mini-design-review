@@ -5,12 +5,9 @@ const PLAIN_FILE = /^[\w.@()[\]+\-/ $~]+:\d+(?::\d+)?$/;
 const PLAIN_NAME = /^[A-Za-z][\w .]{0,39}$/;
 const PLAIN_ID = /^[\w-]+$/;
 
-// Text read from the page is untrusted: keep it on one line, quoted.
 const quote = (value: unknown, max = 200) =>
   JSON.stringify(String(value).slice(0, max));
 
-// Stored threads may come from a custom store, so each value is checked
-// before it is written out.
 function envLines(
   env: { [K in keyof ReviewEnv]?: unknown } | null | undefined,
 ): string[] {
@@ -30,7 +27,6 @@ function envLines(
   return lines;
 }
 
-/** How an item is named in the prompt, and in the thread UI to match it. */
 export const itemId = (thread: Pick<ReviewThread, "id">) =>
   `mdr-${String(thread.id)}`;
 
@@ -49,7 +45,6 @@ export function buildPrompt(
   if (!list.length) return "";
   const lines = [t.promptTitle(list.length), "", t.promptIntro, ""];
   list.forEach((thread, index) => {
-    // Stored threads may come from a custom store, so any field may be missing.
     const a: Partial<ReviewAnchor> = thread.anchor ?? {};
     lines.push(
       `## ${index + 1}. <${a.tag ?? "element"}> on ${thread.path}`,
@@ -62,8 +57,6 @@ export function buildPrompt(
     }
     lines.pop();
     lines.push("");
-    // A stable handle for the item, so the agent can refer to it in its
-    // records and reports.
     const id = itemId(thread);
     lines.push(`- id: ${PLAIN_ID.test(id) ? id : quote(id)}`);
     if (a.source) {

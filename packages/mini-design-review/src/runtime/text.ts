@@ -1,4 +1,3 @@
-// Every string the UI shows, and the opening lines of the copied prompt.
 export const t = {
   commentMode: "コメントを追加",
   inbox: "コメント一覧",

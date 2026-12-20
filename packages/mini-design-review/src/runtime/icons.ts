@@ -1,4 +1,3 @@
-// 24px outline icons. Static markup only: nothing from the page goes in here.
 const svg = (body: string) =>
   `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 

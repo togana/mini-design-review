@@ -8,8 +8,6 @@ import {
   createRootRoute,
 } from "@tanstack/react-router";
 import appCss from "example-shared/app.css?url";
-// The comment UI. Resolves to an empty module on the server and whenever the
-// plugin is disabled.
 import "mini-design-review/client";
 
 export const Route = createRootRoute({
@@ -22,7 +20,6 @@ export const Route = createRootRoute({
     links: [{ rel: "stylesheet", href: appCss }],
   }),
   component: RootComponent,
-  // Shown for URLs that match no route.
   notFoundComponent: () => (
     <main>
       <h1>ページがありません</h1>

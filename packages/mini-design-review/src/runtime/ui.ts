@@ -11,7 +11,7 @@ import {
 } from "./anchor.js";
 import { readEnv } from "./env.js";
 import { icons } from "./icons.js";
-import { buildPrompt } from "./prompt.js";
+import { buildPrompt, itemId } from "./prompt.js";
 import { t } from "./text.js";
 import { CSS_TEXT } from "./styles.js";
 import type {
@@ -198,6 +198,22 @@ export function createApp({
         onclick: () => copyText(anchor.source!, t.sourceCopied),
       },
       shortSource(anchor.source),
+    );
+  }
+
+  // The id the copied prompt gives this thread, so a report that names it
+  // can be matched back here.
+  function idChip(thread: ReviewThread) {
+    const id = itemId(thread);
+    return h(
+      "button",
+      {
+        class: "chip id",
+        type: "button",
+        title: t.idTitle(id),
+        onclick: () => copyText(id, t.idCopied),
+      },
+      id,
     );
   }
 
@@ -508,8 +524,11 @@ export function createApp({
       },
       h(
         "div",
-        { class: "card-head" },
+        {
+          class: `card-head${state.confirmDelete ? " confirming" : ""}`,
+        },
         chip(thread.anchor),
+        idChip(thread),
         h("span", { class: "spacer" }),
         iconBtn(
           resolved ? "reopen" : "check",
@@ -856,6 +875,7 @@ export function createApp({
         here && !resolve(thread.anchor)
           ? h("span", { class: "warn" }, t.detached)
           : null,
+        h("span", { class: "mono" }, itemId(thread)),
       ),
     );
   }

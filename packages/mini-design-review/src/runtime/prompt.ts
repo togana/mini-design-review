@@ -30,6 +30,10 @@ function envLines(
   return lines;
 }
 
+/** How an item is named in the prompt, and in the thread UI to match it. */
+export const itemId = (thread: Pick<ReviewThread, "id">) =>
+  `mdr-${String(thread.id)}`;
+
 const byPageThenTime = (a: ReviewThread, b: ReviewThread) =>
   a.path === b.path ? a.createdAt - b.createdAt : a.path < b.path ? -1 : 1;
 
@@ -60,7 +64,7 @@ export function buildPrompt(
     lines.push("");
     // A stable handle for the item, so the agent can refer to it in its
     // records and reports.
-    const id = `mdr-${String(thread.id)}`;
+    const id = itemId(thread);
     lines.push(`- id: ${PLAIN_ID.test(id) ? id : quote(id)}`);
     if (a.source) {
       lines.push(

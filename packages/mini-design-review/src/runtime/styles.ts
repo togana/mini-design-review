@@ -42,6 +42,10 @@ svg { display: block; }
 .card-head { display: flex; align-items: center; gap: 2px; padding: 6px 6px 6px 10px; border-bottom: 1px solid var(--line); }
 .chip { min-width: 0; flex: 0 1 auto; padding: 2px 6px; border-radius: 5px; background: var(--field); color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button.chip:hover { color: var(--fg); }
+.card-head .chip + .chip { margin-left: 4px; }
+/* The id stays whole, so a reported id can be matched by eye; it gives way only to the wider delete confirmation. */
+.chip.id { flex-shrink: 0; }
+.card-head.confirming .chip.id { flex-shrink: 1; }
 .spacer { flex: 1; }
 .icon-btn { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
 .icon-btn:hover { background: var(--hover); color: var(--fg); }
@@ -94,6 +98,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
 .snippet { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .sub { grid-column: 2; display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--muted); font-size: 12px; }
 .sub .warn { color: var(--danger); }
+.sub .mono { font: 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .empty { padding: 36px 20px; text-align: center; color: var(--muted); }
 .empty b { display: block; color: var(--fg); font-weight: 600; margin-bottom: 4px; }
 .inbox-foot { display: grid; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--line); }

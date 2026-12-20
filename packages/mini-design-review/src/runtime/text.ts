@@ -32,6 +32,8 @@ export const t = {
   copyFailed: "コピーできませんでした",
   nothingToCopy: "未解決のコメントがありません",
   sourceCopied: "ソース位置をコピーしました",
+  idTitle: (id: string) => `プロンプトでの ID: ${id} (クリックでコピー)`,
+  idCopied: "ID をコピーしました",
   clearResolved: "解決済みを削除",
   detached: "要素が見つかりません",
   noSource: "ソース位置なし",

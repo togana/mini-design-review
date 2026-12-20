@@ -1,0 +1,1065 @@
+// The in-page comment UI: a toolbar, a comment mode that drops pins on
+// elements, thread popovers next to the pins, and an inbox panel.
+// Everything is drawn inside one closed shadow root, so the site's CSS cannot
+// restyle it and its CSS cannot leak out.
+import { describe, findSource, pointFor, resolve } from "./anchor.js";
+import { readEnv } from "./env.js";
+import { icons } from "./icons.js";
+import { buildPrompt } from "./prompt.js";
+import { t } from "./text.js";
+import { CSS_TEXT } from "./styles.js";
+
+const FOCUS_KEY = "mini-design-review:focus";
+const FOCUS_TTL_MS = 15_000;
+const PIN = 28;
+// Keep in step with the narrow-screen media query in styles.js.
+const NARROW = "(max-width: 640px)";
+
+const normPath = (p) => (p.length > 1 ? p.replace(/\/+$/, "") : p) || "/";
+const uid = () =>
+  Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const composing = (e) => e.isComposing || e.keyCode === 229;
+
+// `html` is only ever given the static icon markup.
+function h(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props ?? {})) {
+    if (value == null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key === "html") node.innerHTML = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const kid of kids.flat())
+    if (kid != null && kid !== false) node.append(kid);
+  return node;
+}
+
+// "src/routes/about.tsx:11:7" -> "routes/about.tsx:11"
+function shortSource(source) {
+  const m = /^(.*):(\d+):\d+$/.exec(source);
+  if (!m) return source;
+  return `${m[1].split("/").slice(-2).join("/")}:${m[2]}`;
+}
+
+export function createApp({ store, shortcuts = true } = {}) {
+  const relative = new Intl.RelativeTimeFormat("ja", { numeric: "auto" });
+  const state = {
+    threads: [],
+    path: normPath(location.pathname),
+    mode: "idle",
+    openId: null,
+    draft: null,
+    inbox: false,
+    filter: "open",
+    scope: "page",
+    hidden: false,
+    editing: null,
+    confirmDelete: false,
+    confirmClear: false,
+    scrollToEnd: false,
+  };
+  const el = {};
+  const pins = new Map();
+  const cleanups = [];
+  let host = null;
+  let root = null;
+  let mounted = false;
+  let frame = 0;
+  let toastTimer = 0;
+
+  // ---------- data ----------
+  const byTime = (a, b) => a.createdAt - b.createdAt;
+  const pageThreads = (path = state.path) =>
+    state.threads.filter((x) => normPath(x.path) === path).sort(byTime);
+  const numberOf = (thread) =>
+    pageThreads(normPath(thread.path)).indexOf(thread) + 1;
+  const newComment = (text) => ({ id: uid(), text, createdAt: Date.now() });
+  const scopeThreads = () => {
+    if (state.scope === "page") return pageThreads();
+    const rank = (x) =>
+      normPath(x.path) === state.path ? "" : normPath(x.path);
+    return [...state.threads].sort((a, b) =>
+      rank(a) === rank(b) ? byTime(a, b) : rank(a) < rank(b) ? -1 : 1,
+    );
+  };
+
+  function commit() {
+    store.save(state.threads);
+    render();
+  }
+
+  function ago(ts) {
+    const seconds = Math.round((ts - Date.now()) / 1000);
+    const abs = Math.abs(seconds);
+    if (abs < 45) return relative.format(0, "second");
+    if (abs < 3600) return relative.format(Math.round(seconds / 60), "minute");
+    if (abs < 86400) return relative.format(Math.round(seconds / 3600), "hour");
+    return relative.format(Math.round(seconds / 86400), "day");
+  }
+
+  // ---------- small pieces ----------
+  const iconBtn = (icon, label, onclick, extra = "") =>
+    h("button", {
+      class: `icon-btn ${extra}`,
+      type: "button",
+      title: label,
+      "aria-label": label,
+      html: icons[icon],
+      onclick,
+    });
+  const textBtn = (label, onclick, extra = "") =>
+    h("button", { class: `text-btn ${extra}`, type: "button", onclick }, label);
+
+  function chip(anchor) {
+    if (!anchor.source)
+      return h("span", { class: "chip" }, `<${anchor.tag}> · ${t.noSource}`);
+    return h(
+      "button",
+      {
+        class: "chip",
+        type: "button",
+        title: anchor.source,
+        onclick: () => copyText(anchor.source, t.sourceCopied),
+      },
+      shortSource(anchor.source),
+    );
+  }
+
+  function composer({ placeholder, label, onSubmit, autofocus }) {
+    const textarea = h("textarea", {
+      rows: "1",
+      placeholder,
+      "aria-label": placeholder,
+    });
+    const submit = () => {
+      const text = textarea.value.trim();
+      if (text) onSubmit(text);
+    };
+    const send = h("button", {
+      class: "send",
+      type: "button",
+      title: `${label} (⌘/Ctrl+Enter)`,
+      "aria-label": label,
+      disabled: true,
+      html: icons.send,
+      onclick: submit,
+    });
+    textarea.addEventListener("input", () => {
+      send.disabled = !textarea.value.trim();
+      textarea.style.height = "auto";
+      textarea.style.height = `${Math.min(160, textarea.scrollHeight + 2)}px`;
+      placePopover();
+    });
+    // Plain Enter stays a newline: it also confirms IME conversions.
+    textarea.addEventListener("keydown", (e) => {
+      if (composing(e)) return;
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    if (autofocus)
+      queueMicrotask(() => textarea.focus({ preventScroll: true }));
+    return { node: h("div", { class: "composer" }, textarea, send), textarea };
+  }
+
+  function toast(message) {
+    el.toast.textContent = message;
+    el.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (el.toast.hidden = true), 1800);
+  }
+
+  function copyText(text, done) {
+    const write = navigator.clipboard?.writeText(text);
+    if (!write) return toast(t.copyFailed);
+    write.then(
+      () => toast(done),
+      () => toast(t.copyFailed),
+    );
+  }
+
+  // ---------- dock (toolbar) ----------
+  function renderDock() {
+    const tool = (icon, label, key, onclick, pressed, count) =>
+      h(
+        "button",
+        {
+          class: "tool",
+          type: "button",
+          title: shortcuts ? `${label} (${key})` : label,
+          "aria-label": label,
+          "aria-keyshortcuts": shortcuts && key,
+          "aria-pressed": String(!!pressed),
+          html: icons[icon],
+          onclick,
+        },
+        count ? h("span", { class: "badge" }, String(count)) : null,
+      );
+    const open = pageThreads().filter((x) => !x.resolvedAt).length;
+    const scope = state.scope === "page" ? t.thisPage : t.allPages;
+    el.dock.replaceChildren(
+      state.mode === "comment" ? h("div", { class: "hint" }, t.hint) : "",
+      h(
+        "div",
+        { class: "toolbar", role: "toolbar" },
+        tool(
+          "comment",
+          t.commentMode,
+          "C",
+          toggleMode,
+          state.mode === "comment",
+        ),
+        tool("inbox", t.inbox, "I", toggleInbox, state.inbox, open),
+        tool("copy", `${t.copyPrompt} · ${scope}`, "P", copyPrompt),
+        tool(
+          state.hidden ? "eyeOff" : "eye",
+          state.hidden ? t.showPins : t.hidePins,
+          "H",
+          togglePins,
+          state.hidden,
+        ),
+      ),
+    );
+    el.overlay.hidden = state.mode !== "comment";
+    if (state.mode !== "comment") el.highlight.hidden = true;
+  }
+
+  const toggleMode = () =>
+    setMode(state.mode === "comment" ? "idle" : "comment");
+
+  function setMode(mode) {
+    state.mode = mode;
+    if (mode === "idle") state.draft = null;
+    render();
+  }
+
+  function toggleInbox() {
+    state.inbox = !state.inbox;
+    state.confirmClear = false;
+    renderDock();
+    renderInbox();
+    placePopover();
+  }
+
+  function togglePins() {
+    state.hidden = !state.hidden;
+    renderDock();
+    renderPins();
+  }
+
+  function exportPrompt(scope = state.scope) {
+    const list = (scope === "page" ? pageThreads() : state.threads).filter(
+      (x) => !x.resolvedAt,
+    );
+    return {
+      count: list.length,
+      text: buildPrompt(list, { origin: location.origin }),
+    };
+  }
+
+  function copyPrompt() {
+    const { count, text } = exportPrompt();
+    if (!count) return toast(t.nothingToCopy);
+    copyText(text, t.copied(count));
+  }
+
+  // ---------- pins ----------
+  function renderPins() {
+    pins.clear();
+    const nodes = [];
+    pageThreads().forEach((thread, index) => {
+      const active = thread.id === state.openId;
+      // Resolved threads leave the page; they come back while open from the inbox.
+      if (!active && (state.hidden || thread.resolvedAt)) return;
+      const first = thread.comments[0]?.text ?? "";
+      const node = h(
+        "button",
+        {
+          class: `pin${thread.resolvedAt ? " resolved" : ""}${active ? " active" : ""}`,
+          type: "button",
+          title: first.slice(0, 120),
+          "aria-label": `#${index + 1} ${first.slice(0, 80)}`,
+          onclick: () => toggleThread(thread.id),
+        },
+        String(index + 1),
+      );
+      pins.set(thread.id, { node, anchor: thread.anchor });
+      nodes.push(node);
+    });
+    if (state.draft) {
+      const node = h("div", { class: "pin draft", html: icons.plus });
+      pins.set("draft", { node, anchor: state.draft.anchor });
+      nodes.push(node);
+    }
+    el.pins.replaceChildren(...nodes);
+    layout();
+  }
+
+  const scheduleLayout = () => {
+    if (!frame) frame = requestAnimationFrame(layout);
+  };
+
+  // Positions only: runs on scroll, resize and DOM changes without rebuilding
+  // anything, so text being typed in a popover is never lost.
+  function layout() {
+    frame = 0;
+    if (!mounted) return;
+    // A framework that owns <html> may drop nodes it does not know.
+    if (!host.isConnected) document.documentElement.append(host);
+    checkPath();
+    for (const pin of pins.values()) {
+      const point = pointFor(pin.anchor, resolve(pin.anchor));
+      pin.point = point;
+      // `translate`, not `transform`: the hover/active `scale` is applied
+      // after it, so the pin grows in place instead of moving.
+      pin.node.style.translate = `${Math.round(point.x)}px ${Math.round(point.y - PIN)}px`;
+      pin.node.classList.toggle("detached", point.detached);
+      pin.node.hidden = point.clipped;
+    }
+    placePopover();
+  }
+
+  function placePopover() {
+    const card = el.popover.firstElementChild;
+    const pin = pins.get(state.draft ? "draft" : state.openId);
+    if (!card) return;
+    const width = card.offsetWidth;
+    const height = card.offsetHeight;
+    const panel = el.inbox.firstElementChild;
+    const vw = panel
+      ? Math.max(width + 16, panel.getBoundingClientRect().left)
+      : document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    let left = (vw - width) / 2;
+    let top = (vh - height) / 2;
+    if (pin?.point) {
+      left = pin.point.x + PIN + 10;
+      if (left + width > vw - 8) left = pin.point.x - width - 10;
+      top = pin.point.y - PIN;
+    }
+    card.style.transform = `translate(${Math.round(clamp(left, 8, vw - width - 8))}px, ${Math.round(clamp(top, 8, vh - height - 8))}px)`;
+  }
+
+  // ---------- popover ----------
+  function renderPopover() {
+    let card = null;
+    if (state.draft) {
+      card = draftCard();
+    } else if (state.openId) {
+      const thread = state.threads.find((x) => x.id === state.openId);
+      if (thread) card = threadCard(thread);
+      else state.openId = null;
+    }
+    el.popover.replaceChildren(...(card ? [card] : []));
+    if (card && state.scrollToEnd)
+      card.querySelector(".comments")?.scrollTo(0, 1e6);
+    state.scrollToEnd = false;
+    placePopover();
+  }
+
+  function draftCard() {
+    const box = composer({
+      placeholder: t.placeholder,
+      label: t.post,
+      autofocus: true,
+      onSubmit: createThread,
+    });
+    state.draft.textarea = box.textarea;
+    return h(
+      "div",
+      { class: "popover draft", role: "dialog", "aria-label": t.post },
+      h(
+        "div",
+        { class: "card-head" },
+        chip(state.draft.anchor),
+        h("span", { class: "spacer" }),
+        iconBtn("close", t.cancel, closePopover),
+      ),
+      box.node,
+    );
+  }
+
+  function threadCard(thread) {
+    const resolved = !!thread.resolvedAt;
+    const remove = state.confirmDelete
+      ? h(
+          "button",
+          {
+            class: "icon-btn confirm danger",
+            type: "button",
+            onclick: () => removeThread(thread),
+          },
+          t.confirmDelete,
+        )
+      : iconBtn("trash", t.deleteThread, () => {
+          state.confirmDelete = true;
+          renderPopover();
+        });
+    const box = composer({
+      placeholder: t.replyPlaceholder,
+      label: t.reply,
+      onSubmit: (text) => {
+        thread.comments.push(newComment(text));
+        state.editing = null;
+        state.scrollToEnd = true;
+        commit();
+      },
+    });
+    return h(
+      "div",
+      {
+        class: "popover",
+        role: "dialog",
+        "aria-label": `#${numberOf(thread)}`,
+      },
+      h(
+        "div",
+        { class: "card-head" },
+        chip(thread.anchor),
+        h("span", { class: "spacer" }),
+        iconBtn(
+          resolved ? "reopen" : "check",
+          resolved ? t.reopen : t.resolve,
+          () => toggleResolved(thread),
+        ),
+        remove,
+        iconBtn("close", t.close, closePopover),
+      ),
+      h(
+        "div",
+        { class: "comments" },
+        thread.comments.map((c) => commentRow(thread, c)),
+      ),
+      box.node,
+    );
+  }
+
+  function commentRow(thread, c) {
+    const editing = state.editing === c.id;
+    const time = h(
+      "span",
+      { class: "time", title: new Date(c.createdAt).toLocaleString("ja") },
+      ago(c.createdAt) + (c.editedAt ? ` · ${t.edited}` : ""),
+    );
+    const actions = editing
+      ? null
+      : h(
+          "span",
+          { class: "actions" },
+          textBtn(t.edit, () => {
+            state.editing = c.id;
+            renderPopover();
+          }),
+          textBtn(t.delete, () => removeComment(thread, c), "danger"),
+        );
+    return h(
+      "div",
+      { class: "comment" },
+      h("div", { class: "meta" }, time, actions),
+      editing ? editBox(c) : h("div", { class: "body" }, c.text),
+    );
+  }
+
+  function editBox(c) {
+    const textarea = h("textarea", { rows: "3", "aria-label": t.edit });
+    textarea.value = c.text;
+    const save = () => {
+      const text = textarea.value.trim();
+      if (!text) return;
+      if (text !== c.text) Object.assign(c, { text, editedAt: Date.now() });
+      state.editing = null;
+      commit();
+    };
+    textarea.addEventListener("keydown", (e) => {
+      if (!composing(e) && e.key === "Enter" && (e.metaKey || e.ctrlKey))
+        save();
+    });
+    queueMicrotask(() => textarea.focus({ preventScroll: true }));
+    const cancel = h(
+      "button",
+      {
+        class: "btn",
+        type: "button",
+        onclick: () => ((state.editing = null), renderPopover()),
+      },
+      t.cancel,
+    );
+    return h(
+      "div",
+      { class: "edit-box" },
+      textarea,
+      h(
+        "div",
+        { class: "row" },
+        cancel,
+        h(
+          "button",
+          { class: "btn primary", type: "button", onclick: save },
+          t.save,
+        ),
+      ),
+    );
+  }
+
+  function createThread(text) {
+    state.threads.push({
+      id: uid(),
+      path: location.pathname,
+      search: location.search,
+      title: document.title || "",
+      createdAt: Date.now(),
+      resolvedAt: null,
+      anchor: state.draft.anchor,
+      viewport: { w: window.innerWidth, h: window.innerHeight },
+      env: readEnv(window),
+      comments: [newComment(text)],
+    });
+    state.draft = null;
+    commit();
+  }
+
+  function toggleResolved(thread) {
+    thread.resolvedAt = thread.resolvedAt ? null : Date.now();
+    if (thread.resolvedAt) state.openId = null;
+    commit();
+  }
+
+  function removeThread(thread) {
+    state.threads = state.threads.filter((x) => x !== thread);
+    state.openId = null;
+    state.confirmDelete = false;
+    commit();
+  }
+
+  function removeComment(thread, c) {
+    thread.comments = thread.comments.filter((x) => x !== c);
+    if (!thread.comments.length) return removeThread(thread);
+    commit();
+  }
+
+  function closePopover() {
+    state.openId = null;
+    state.draft = null;
+    state.editing = null;
+    state.confirmDelete = false;
+    renderPins();
+    renderPopover();
+    renderInbox();
+  }
+
+  function toggleThread(id) {
+    const next = state.openId === id ? null : id;
+    closePopover();
+    if (!next) return;
+    state.openId = next;
+    renderPins();
+    renderPopover();
+    renderInbox();
+  }
+
+  // From the inbox: go to the thread's page if needed, then show it.
+  function openThread(thread) {
+    if (normPath(thread.path) !== state.path) {
+      try {
+        sessionStorage.setItem(
+          FOCUS_KEY,
+          JSON.stringify({ id: thread.id, ts: Date.now() }),
+        );
+      } catch {}
+      location.assign(thread.path + (thread.search ?? ""));
+      return;
+    }
+    closePopover();
+    state.openId = thread.id;
+    renderPins();
+    renderPopover();
+    renderInbox();
+    const target = resolve(thread.anchor);
+    const rect = target?.el.getBoundingClientRect();
+    const offscreen =
+      rect && (rect.bottom < 0 || rect.top > window.innerHeight);
+    if (offscreen || (target && pointFor(thread.anchor, target).clipped))
+      target.el.scrollIntoView({ block: "center" });
+  }
+
+  function stepThread(step) {
+    if (state.draft?.textarea?.value.trim()) return toast(t.draftInProgress);
+    const open = pageThreads().filter((x) => !x.resolvedAt);
+    if (!open.length) return toast(t.empty);
+    const at = open.findIndex((x) => x.id === state.openId);
+    const next =
+      at < 0
+        ? step > 0
+          ? 0
+          : open.length - 1
+        : (at + step + open.length) % open.length;
+    openThread(open[next]);
+  }
+
+  function consumeFocus() {
+    let focus = null;
+    try {
+      focus = JSON.parse(sessionStorage.getItem(FOCUS_KEY) ?? "null");
+    } catch {}
+    if (!focus) return;
+    const thread = state.threads.find((x) => x.id === focus.id);
+    const fresh = Date.now() - focus.ts < FOCUS_TTL_MS;
+    if (fresh && thread && normPath(thread.path) !== state.path) return;
+    try {
+      sessionStorage.removeItem(FOCUS_KEY);
+    } catch {}
+    // The page's own content may still be rendering.
+    if (fresh && thread) setTimeout(() => mounted && openThread(thread), 250);
+  }
+
+  // ---------- inbox ----------
+  function renderInbox() {
+    if (!state.inbox) return el.inbox.replaceChildren();
+    const all = scopeThreads();
+    const open = all.filter((x) => !x.resolvedAt);
+    const done = all.filter((x) => x.resolvedAt);
+    const shown = state.filter === "open" ? open : done;
+    const tab = (label, pressed, onclick) =>
+      h(
+        "button",
+        {
+          class: "tab",
+          type: "button",
+          "aria-pressed": String(pressed),
+          onclick,
+        },
+        label,
+      );
+    const set = (patch) => () => {
+      Object.assign(state, { confirmClear: false }, patch);
+      renderDock();
+      renderInbox();
+    };
+
+    const items = [];
+    let lastPath = null;
+    for (const thread of shown) {
+      const path = normPath(thread.path);
+      if (state.scope === "all" && path !== lastPath) {
+        items.push(
+          h(
+            "div",
+            { class: "page-head", title: path },
+            thread.title ? `${thread.title} — ${path}` : path,
+          ),
+        );
+        lastPath = path;
+      }
+      items.push(inboxItem(thread));
+    }
+    if (!items.length)
+      items.push(
+        h(
+          "div",
+          { class: "empty" },
+          h("b", null, t.empty),
+          state.filter === "open"
+            ? shortcuts
+              ? t.emptyHintKey
+              : t.emptyHint
+            : "",
+        ),
+      );
+
+    const clear = state.confirmClear
+      ? textBtn(
+          t.confirmDelete,
+          () => {
+            const gone = new Set(done);
+            state.threads = state.threads.filter((x) => !gone.has(x));
+            state.confirmClear = false;
+            commit();
+          },
+          "danger",
+        )
+      : textBtn(t.clearResolved, set({ confirmClear: true }));
+
+    el.inbox.replaceChildren(
+      h(
+        "div",
+        { class: "inbox", role: "dialog", "aria-label": t.inbox },
+        h(
+          "div",
+          { class: "inbox-head" },
+          h("span", { class: "inbox-title" }, t.inbox),
+          h("span", { class: "spacer" }),
+          h(
+            "span",
+            { class: "segment" },
+            tab(t.thisPage, state.scope === "page", set({ scope: "page" })),
+            tab(t.allShort, state.scope === "all", set({ scope: "all" })),
+          ),
+          iconBtn("close", t.close, toggleInbox),
+        ),
+        h(
+          "div",
+          { class: "tabs" },
+          tab(
+            `${t.open} ${open.length}`,
+            state.filter === "open",
+            set({ filter: "open" }),
+          ),
+          tab(
+            `${t.resolved} ${done.length}`,
+            state.filter === "resolved",
+            set({ filter: "resolved" }),
+          ),
+        ),
+        h("div", { class: "list" }, items),
+        h(
+          "div",
+          { class: "inbox-foot" },
+          h(
+            "div",
+            { class: "foot-row" },
+            h(
+              "button",
+              { class: "btn primary", type: "button", onclick: copyPrompt },
+              `${t.copyPrompt} (${open.length})`,
+            ),
+            done.length ? clear : null,
+          ),
+        ),
+      ),
+    );
+  }
+
+  function inboxItem(thread) {
+    const first = thread.comments[0];
+    const replies = thread.comments.length - 1;
+    const here = normPath(thread.path) === state.path;
+    return h(
+      "button",
+      {
+        class: `item${thread.id === state.openId ? " current" : ""}`,
+        type: "button",
+        onclick: () => {
+          // On a phone the list is a sheet over the page, so step out of the
+          // way of the comment it opens.
+          if (state.inbox && window.matchMedia?.(NARROW).matches) toggleInbox();
+          openThread(thread);
+        },
+      },
+      h(
+        "span",
+        { class: `num${thread.resolvedAt ? " resolved" : ""}` },
+        String(numberOf(thread)),
+      ),
+      h("span", { class: "snippet" }, first?.text ?? ""),
+      h(
+        "span",
+        { class: "sub" },
+        h("span", null, first ? ago(first.createdAt) : ""),
+        replies > 0 ? h("span", null, t.replies(replies)) : null,
+        thread.anchor.source
+          ? h("span", null, shortSource(thread.anchor.source))
+          : null,
+        here && !resolve(thread.anchor)
+          ? h("span", { class: "warn" }, t.detached)
+          : null,
+      ),
+    );
+  }
+
+  // ---------- comment mode ----------
+  // The overlay takes every pointer event while comment mode is on, so the
+  // page itself never sees the click that drops a pin.
+  function elementUnder(x, y) {
+    for (const node of document.elementsFromPoint(x, y)) {
+      if (node === host) continue;
+      return node === document.documentElement ? document.body : node;
+    }
+    return document.body;
+  }
+
+  function highlight(x, y) {
+    const target = elementUnder(x, y);
+    const rect = target.getBoundingClientRect();
+    const box = el.highlight;
+    box.hidden = false;
+    box.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
+    box.style.width = `${rect.width}px`;
+    box.style.height = `${rect.height}px`;
+    const source = findSource(target);
+    const parts = [
+      target.localName + (target.id ? `#${target.id}` : ""),
+      `${Math.round(rect.width)}×${Math.round(rect.height)}`,
+    ];
+    if (source) parts.push(shortSource(source.loc));
+    el.label.textContent = parts.join(" · ");
+    el.label.classList.toggle("below", rect.top < 26);
+  }
+
+  function pick(e) {
+    if (!e.isTrusted) return;
+    if (state.draft?.textarea?.value.trim()) {
+      toast(t.draftInProgress);
+      state.draft.textarea.focus();
+      return;
+    }
+    const target = elementUnder(e.clientX, e.clientY);
+    closePopover();
+    state.draft = { anchor: describe(target, { x: e.clientX, y: e.clientY }) };
+    el.highlight.hidden = true;
+    renderPins();
+    renderPopover();
+  }
+
+  // Wheel events land on the overlay, which scrolls the document but not a
+  // scrollable panel underneath; pass them on to the panel.
+  function forwardWheel(e) {
+    for (
+      let node = elementUnder(e.clientX, e.clientY);
+      node && node !== document.body && node !== document.documentElement;
+      node = node.parentElement
+    ) {
+      const style = getComputedStyle(node);
+      const y =
+        e.deltaY &&
+        /auto|scroll/.test(style.overflowY) &&
+        node.scrollHeight > node.clientHeight;
+      const x =
+        e.deltaX &&
+        /auto|scroll/.test(style.overflowX) &&
+        node.scrollWidth > node.clientWidth;
+      if (x || y) {
+        node.scrollBy(e.deltaX, e.deltaY);
+        e.preventDefault();
+        return;
+      }
+    }
+  }
+
+  // ---------- keyboard ----------
+  function escape() {
+    if (state.draft || state.openId) {
+      closePopover();
+      return true;
+    }
+    if (state.mode === "comment") {
+      setMode("idle");
+      return true;
+    }
+    if (state.inbox) {
+      toggleInbox();
+      return true;
+    }
+    return false;
+  }
+
+  const isEditable = (node) =>
+    node instanceof Element &&
+    node.closest(
+      "input, textarea, select, [contenteditable]:not([contenteditable='false'])",
+    ) !== null;
+
+  const KEYS = {
+    c: toggleMode,
+    i: toggleInbox,
+    h: togglePins,
+    p: copyPrompt,
+    j: () => stepThread(1),
+    k: () => stepThread(-1),
+  };
+
+  // Single keys, never while typing and never with a modifier, so the
+  // browser's and the site's own combinations keep working.
+  function shortcut(e) {
+    if (
+      !shortcuts ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      isEditable(e.target)
+    )
+      return false;
+    const run = KEYS[e.key.toLowerCase()];
+    if (!run) return false;
+    e.preventDefault();
+    run();
+    return true;
+  }
+
+  function onKey(e) {
+    // Keys typed into this UI are handled on the shadow root.
+    if (composing(e) || e.composedPath().includes(host)) return;
+    if (e.key === "Escape" ? escape() : shortcut(e)) e.stopPropagation();
+  }
+
+  // ---------- navigation ----------
+  // Comments are per pathname. Client-side routers change it without a load.
+  function checkPath() {
+    const path = normPath(location.pathname);
+    if (path === state.path) return;
+    Object.assign(state, {
+      path,
+      openId: null,
+      draft: null,
+      editing: null,
+      confirmDelete: false,
+    });
+    render();
+    consumeFocus();
+  }
+
+  function render() {
+    renderDock();
+    renderPins();
+    renderPopover();
+    renderInbox();
+  }
+
+  function listen(target, type, handler, options) {
+    target.addEventListener(type, handler, options);
+    cleanups.push(() => target.removeEventListener(type, handler, options));
+  }
+
+  function mount() {
+    if (mounted) return;
+    mounted = true;
+    host = document.createElement("mini-design-review");
+    // Inline and !important: the host sits in the site's DOM, where the site's
+    // rules could otherwise reach it.
+    const hostStyle = {
+      all: "initial",
+      position: "fixed",
+      top: "0",
+      left: "0",
+      width: "0",
+      height: "0",
+      "z-index": "2147483647",
+    };
+    for (const [name, value] of Object.entries(hostStyle))
+      host.style.setProperty(name, value, "important");
+    root = host.attachShadow({ mode: "closed" });
+    // Constructable stylesheets are not subject to CSP style-src.
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(CSS_TEXT);
+      root.adoptedStyleSheets = [sheet];
+    } catch {
+      root.append(h("style", null, CSS_TEXT));
+    }
+
+    el.overlay = h("div", { class: "overlay", hidden: true });
+    el.label = h("div", { class: "highlight-label" });
+    el.highlight = h("div", { class: "highlight", hidden: true }, el.label);
+    el.pins = h("div", { class: "pins" });
+    el.popover = h("div");
+    el.inbox = h("div");
+    el.dock = h("div", { class: "dock" });
+    el.toast = h("div", { class: "toast", role: "status", hidden: true });
+    root.append(
+      h(
+        "div",
+        { class: "layer" },
+        el.overlay,
+        el.highlight,
+        el.pins,
+        el.popover,
+        el.inbox,
+        el.dock,
+        el.toast,
+      ),
+    );
+    document.documentElement.append(host);
+
+    listen(el.overlay, "pointermove", (e) => highlight(e.clientX, e.clientY));
+    listen(el.overlay, "pointerleave", () => (el.highlight.hidden = true));
+    listen(el.overlay, "click", pick);
+    listen(el.overlay, "wheel", forwardWheel, { passive: false });
+    // Keys typed in this UI must not trigger the site's shortcuts.
+    listen(root, "keydown", (e) => {
+      if (!composing(e)) e.key === "Escape" ? escape() : shortcut(e);
+      e.stopPropagation();
+    });
+    listen(root, "keyup", (e) => e.stopPropagation());
+    listen(root, "keypress", (e) => e.stopPropagation());
+
+    listen(window, "keydown", onKey, true);
+    listen(
+      window,
+      "pointerdown",
+      (e) => {
+        if (
+          state.mode === "idle" &&
+          state.openId &&
+          !e.composedPath().includes(host)
+        )
+          closePopover();
+      },
+      true,
+    );
+    listen(window, "scroll", scheduleLayout, { capture: true, passive: true });
+    listen(window, "resize", scheduleLayout);
+    listen(window, "popstate", scheduleLayout);
+    for (const method of ["pushState", "replaceState"]) {
+      const original = history[method];
+      const patched = function (...args) {
+        const result = original.apply(this, args);
+        scheduleLayout();
+        return result;
+      };
+      history[method] = patched;
+      cleanups.push(() => {
+        if (history[method] === patched) history[method] = original;
+      });
+    }
+    // Mutations inside the closed shadow root are not reported here.
+    const mutations = new MutationObserver(scheduleLayout);
+    mutations.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+    cleanups.push(() => mutations.disconnect());
+    if (typeof ResizeObserver === "function" && document.body) {
+      const resizes = new ResizeObserver(scheduleLayout);
+      resizes.observe(document.body);
+      cleanups.push(() => resizes.disconnect());
+    }
+    cleanups.push(
+      store.subscribe(() => {
+        state.threads = store.load();
+        // Do not throw away a reply that is being typed.
+        const typing = [...el.popover.querySelectorAll("textarea")].some((x) =>
+          x.value.trim(),
+        );
+        if (typing) {
+          renderDock();
+          renderPins();
+          renderInbox();
+        } else render();
+      }),
+    );
+
+    state.threads = store.load();
+    render();
+    consumeFocus();
+  }
+
+  function destroy() {
+    if (!mounted) return;
+    mounted = false;
+    cancelAnimationFrame(frame);
+    clearTimeout(toastTimer);
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    host.remove();
+    host = root = null;
+  }
+
+  return {
+    mount,
+    destroy,
+    setMode,
+    exportPrompt,
+    threads: () => state.threads,
+  };
+}

@@ -1,0 +1,52 @@
+{
+  "name": "mini-design-review",
+  "version": "0.1.0",
+  "description": "Design review comments on real pages: click an element, leave a comment, copy everything as a prompt with source file:line:column. Vite plugin (SPA and TanStack Start) plus an in-page comment UI.",
+  "type": "module",
+  "exports": {
+    "./vite": {
+      "types": "./vite.d.ts",
+      "default": "./vite.js"
+    },
+    "./annotate": {
+      "types": "./annotate.d.ts",
+      "default": "./annotate.js"
+    },
+    "./client": {
+      "types": "./client.d.ts",
+      "default": "./client.js"
+    },
+    "./runtime": {
+      "types": "./runtime/index.d.ts",
+      "default": "./runtime/index.js"
+    }
+  },
+  "files": [
+    "vite.js",
+    "vite.d.ts",
+    "annotate.js",
+    "annotate.d.ts",
+    "client.js",
+    "client.d.ts",
+    "paths.js",
+    "runtime",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "magic-string": "catalog:"
+  },
+  "devDependencies": {
+    "vite": "catalog:"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0"
+  },
+  "keywords": [
+    "vite-plugin",
+    "design-review",
+    "tanstack-start"
+  ]
+}

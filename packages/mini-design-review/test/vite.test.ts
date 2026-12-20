@@ -21,6 +21,7 @@ interface Hooks {
   configResolved(config: { root: string }): void;
   transform: {
     order: string;
+    filter: { id: RegExp };
     handler(code: string, id: string): { code: string } | null;
   };
   resolveId(this: unknown, id: string): string | null;
@@ -127,9 +128,14 @@ describe("source plugin", () => {
       "mini-design-review:source",
     );
     source.configResolved({ root: path.join(root, "apps/web") });
+    // As Vite does: the handler only sees ids that pass the filter.
+    const transform = (code: string, id: string) =>
+      source.transform.filter.id.test(id)
+        ? source.transform.handler(code, id)
+        : null;
     return {
       root,
-      transform: source.transform.handler,
+      transform,
       done: () => rmSync(root, { recursive: true, force: true }),
     };
   };
@@ -146,6 +152,30 @@ describe("source plugin", () => {
       );
     } finally {
       done();
+    }
+  });
+
+  test("annotates the extensions it is given, and only those", () => {
+    const code = "export const A = () => <p>a</p>;";
+    const plain = setup();
+    const withJs = setup({ extensions: ["js", "jsx", "tsx"] });
+    try {
+      expect(
+        plain.transform(code, path.join(plain.root, "apps/web/src/App.js")),
+      ).toBeNull();
+      expect(
+        withJs.transform(code, path.join(withJs.root, "apps/web/src/App.js"))!
+          .code,
+      ).toMatch(/<p data-mdr-src="apps\/web\/src\/App\.js:1:24">/);
+      expect(
+        withJs.transform(
+          code,
+          path.join(withJs.root, "apps/web/src/App.tsx") + "?v=1",
+        ),
+      ).not.toBeNull();
+    } finally {
+      plain.done();
+      withJs.done();
     }
   });
 

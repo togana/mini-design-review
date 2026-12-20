@@ -32,6 +32,17 @@ const RUNTIME_ENTRY = fileURLToPath(
 // `routes/foo.tsx`. `v` and `t` are Vite's cache-busting parameters.
 const SOURCE_QUERIES = ["tsr-split", "tsr-shared", "v", "t"];
 
+const DEFAULT_EXTENSIONS = ["jsx", "tsx"];
+
+// The same extensions as sourceFileOf(), as a Vite hook filter: ids it rejects
+// never reach the handler.
+function extensionFilter(extensions: string[]): RegExp {
+  const names = extensions.map((e) =>
+    e.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"),
+  );
+  return new RegExp(`\\.(?:${names.join("|")})(?:$|\\?)`);
+}
+
 export function isEnabled(options: DesignReviewOptions = {}): boolean {
   return options.enabled ?? process.env.MINI_DESIGN_REVIEW === "1";
 }
@@ -52,7 +63,7 @@ export function designReview(options: DesignReviewOptions = {}): Plugin[] {
 export function sourceFileOf(
   id: string,
   {
-    extensions = ["jsx", "tsx"],
+    extensions = DEFAULT_EXTENSIONS,
     queries = SOURCE_QUERIES,
   }: { extensions?: string[]; queries?: string[] } = {},
 ): string | null {
@@ -71,7 +82,7 @@ export function sourceFileOf(
 
 function sourcePlugin(options: DesignReviewOptions): Plugin {
   const match = {
-    extensions: options.extensions,
+    extensions: options.extensions ?? DEFAULT_EXTENSIONS,
     queries: [...SOURCE_QUERIES, ...(options.sourceQueries ?? [])],
   };
   let root: string | null = null;
@@ -88,7 +99,7 @@ function sourcePlugin(options: DesignReviewOptions): Plugin {
     // in charge of reading files.
     transform: {
       order: "pre",
-      filter: { id: /\.[jt]sx(?:$|\?)/ },
+      filter: { id: extensionFilter(match.extensions) },
       handler(code, id) {
         const file = sourceFileOf(id, match);
         if (!file) return null;

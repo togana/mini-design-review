@@ -1,4 +1,4 @@
-import MagicString from "magic-string";
+import MagicString, { type SourceMap } from "magic-string";
 // The parser Vite 8 ships with, so the plugin adds no parser of its own.
 import { parseSync } from "vite";
 
@@ -20,12 +20,31 @@ const SKIPPED = new Set([
   "template",
 ]);
 
+// The parts of the parser's JSX nodes that are read here.
+interface JSXElementNode {
+  type: "JSXElement";
+  openingElement: {
+    start: number;
+    name:
+      | { type: "JSXIdentifier"; name: string; end: number }
+      | { type: "JSXMemberExpression" | "JSXNamespacedName"; end: number };
+    attributes: (
+      | { type: "JSXAttribute"; name?: { name?: unknown } }
+      | { type: "JSXSpreadAttribute" }
+    )[];
+  };
+}
+
 /**
  * Adds the source attribute to every intrinsic (lowercase) JSX element.
  * Pure: no file system, and Vite only for its parser. Returns null when nothing
  * changed.
  */
-export function annotateJsx(source, filename, { sourcePath = filename } = {}) {
+export function annotateJsx(
+  source: string,
+  filename: string,
+  { sourcePath = filename }: { sourcePath?: string } = {},
+): { code: string; map: SourceMap } | null {
   if (!source.includes("<")) return null;
   const lang = /\.tsx$/.test(filename) ? "tsx" : "jsx";
   let parsed;
@@ -71,27 +90,31 @@ export function annotateJsx(source, filename, { sourcePath = filename } = {}) {
   };
 }
 
-function walk(node, visit) {
+function walk(node: unknown, visit: (element: JSXElementNode) => void): void {
   if (Array.isArray(node)) {
     for (const child of node) walk(child, visit);
     return;
   }
   if (!node || typeof node !== "object") return;
-  if (node.type === "JSXElement") visit(node);
+  if ((node as { type?: unknown }).type === "JSXElement")
+    visit(node as JSXElementNode);
   for (const key in node) {
-    const value = node[key];
+    const value = (node as Record<string, unknown>)[key];
     if (value && typeof value === "object") walk(value, visit);
   }
 }
 
-function lineStartsOf(source) {
+function lineStartsOf(source: string): number[] {
   const starts = [0];
   for (let i = source.indexOf("\n"); i !== -1; i = source.indexOf("\n", i + 1))
     starts.push(i + 1);
   return starts;
 }
 
-function lineColumn(starts, index) {
+function lineColumn(
+  starts: number[],
+  index: number,
+): { line: number; column: number } {
   let lo = 0;
   let hi = starts.length - 1;
   while (lo < hi) {
@@ -102,6 +125,6 @@ function lineColumn(starts, index) {
   return { line: lo + 1, column: index - starts[lo] + 1 };
 }
 
-function escapeAttr(value) {
+function escapeAttr(value: string): string {
   return value.replace(/[&"<>{}\x00-\x1f]/g, (c) => `&#${c.charCodeAt(0)};`);
 }

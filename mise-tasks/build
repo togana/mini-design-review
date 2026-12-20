@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="両方の例を、レビュー機能を有効にしてビルドする"
+#MISE description="パッケージと、レビュー機能を有効にした両方の例をビルドする"
 set -euo pipefail
 
-exec pnpm --filter "./examples/*" run build "$@"
+# 末尾の ... で、例が使うパッケージも先にビルドする
+exec pnpm --filter "{./examples/*}..." run build "$@"

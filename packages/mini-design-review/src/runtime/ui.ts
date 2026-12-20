@@ -2,12 +2,62 @@
 // elements, thread popovers next to the pins, and an inbox panel.
 // Everything is drawn inside one closed shadow root, so the site's CSS cannot
 // restyle it and its CSS cannot leak out.
-import { describe, findSource, pointFor, resolve } from "./anchor.js";
+import {
+  type PinPoint,
+  describe,
+  findSource,
+  pointFor,
+  resolve,
+} from "./anchor.js";
 import { readEnv } from "./env.js";
 import { icons } from "./icons.js";
 import { buildPrompt } from "./prompt.js";
 import { t } from "./text.js";
 import { CSS_TEXT } from "./styles.js";
+import type {
+  ReviewAnchor,
+  ReviewApp,
+  ReviewComment,
+  ReviewStore,
+  ReviewThread,
+} from "./types.js";
+
+type Icon = keyof typeof icons;
+type Child = Node | string | null | false | undefined;
+
+interface Pin {
+  node: HTMLElement;
+  anchor: ReviewAnchor;
+  point?: PinPoint;
+}
+
+interface State {
+  threads: ReviewThread[];
+  path: string;
+  mode: "idle" | "comment";
+  openId: string | null;
+  // The pin being placed, before its first comment is posted.
+  draft: { anchor: ReviewAnchor; textarea?: HTMLTextAreaElement } | null;
+  inbox: boolean;
+  filter: "open" | "resolved";
+  scope: "page" | "all";
+  hidden: boolean;
+  editing: string | null;
+  confirmDelete: boolean;
+  confirmClear: boolean;
+  scrollToEnd: boolean;
+}
+
+interface Elements {
+  overlay: HTMLElement;
+  label: HTMLElement;
+  highlight: HTMLElement;
+  pins: HTMLElement;
+  popover: HTMLElement;
+  inbox: HTMLElement;
+  dock: HTMLElement;
+  toast: HTMLElement;
+}
 
 const FOCUS_KEY = "mini-design-review:focus";
 const FOCUS_TTL_MS = 15_000;
@@ -15,21 +65,28 @@ const PIN = 28;
 // Keep in step with the narrow-screen media query in styles.js.
 const NARROW = "(max-width: 640px)";
 
-const normPath = (p) => (p.length > 1 ? p.replace(/\/+$/, "") : p) || "/";
+const normPath = (p: string) =>
+  (p.length > 1 ? p.replace(/\/+$/, "") : p) || "/";
 const uid = () =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-const composing = (e) => e.isComposing || e.keyCode === 229;
+const clamp = (n: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, n));
+const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229;
 
 // `html` is only ever given the static icon markup.
-function h(tag, props, ...kids) {
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props?: Record<string, unknown> | null,
+  ...kids: (Child | Child[])[]
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props ?? {})) {
     if (value == null || value === false) continue;
-    if (key === "class") node.className = value;
-    else if (key === "html") node.innerHTML = value;
-    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-    else node.setAttribute(key, value === true ? "" : value);
+    if (key === "class") node.className = value as string;
+    else if (key === "html") node.innerHTML = value as string;
+    else if (key.startsWith("on"))
+      node.addEventListener(key.slice(2), value as EventListener);
+    else node.setAttribute(key, value === true ? "" : (value as string));
   }
   for (const kid of kids.flat())
     if (kid != null && kid !== false) node.append(kid);
@@ -37,19 +94,21 @@ function h(tag, props, ...kids) {
 }
 
 // "src/routes/about.tsx:11:7" -> "routes/about.tsx:11"
-function shortSource(source) {
+function shortSource(source: string): string {
   const m = /^(.*):(\d+):\d+$/.exec(source);
   if (!m) return source;
   return `${m[1].split("/").slice(-2).join("/")}:${m[2]}`;
 }
 
-/**
- * @param {{ store?: import("./index.js").ReviewStore, shortcuts?: boolean }} [options]
- * @returns {import("./index.js").ReviewApp}
- */
-export function createApp({ store, shortcuts = true } = {}) {
+export function createApp({
+  store,
+  shortcuts = true,
+}: {
+  store: ReviewStore;
+  shortcuts?: boolean;
+}): ReviewApp {
   const relative = new Intl.RelativeTimeFormat("ja", { numeric: "auto" });
-  const state = {
+  const state: State = {
     threads: [],
     path: normPath(location.pathname),
     mode: "idle",
@@ -64,26 +123,31 @@ export function createApp({ store, shortcuts = true } = {}) {
     confirmClear: false,
     scrollToEnd: false,
   };
-  const el = {};
-  const pins = new Map();
-  const cleanups = [];
-  let host = null;
-  let root = null;
+  const el = {} as Elements;
+  // Keyed by thread id, plus "draft"; looked up with the open id, which may be null.
+  const pins = new Map<string | null, Pin>();
+  const cleanups: (() => void)[] = [];
+  let host: HTMLElement | null = null;
+  let root: ShadowRoot | null = null;
   let mounted = false;
   let frame = 0;
-  /** @type {number | ReturnType<typeof setTimeout>} */
-  let toastTimer = 0;
+  let toastTimer: number | ReturnType<typeof setTimeout> = 0;
 
   // ---------- data ----------
-  const byTime = (a, b) => a.createdAt - b.createdAt;
+  const byTime = (a: ReviewThread, b: ReviewThread) =>
+    a.createdAt - b.createdAt;
   const pageThreads = (path = state.path) =>
     state.threads.filter((x) => normPath(x.path) === path).sort(byTime);
-  const numberOf = (thread) =>
+  const numberOf = (thread: ReviewThread) =>
     pageThreads(normPath(thread.path)).indexOf(thread) + 1;
-  const newComment = (text) => ({ id: uid(), text, createdAt: Date.now() });
+  const newComment = (text: string): ReviewComment => ({
+    id: uid(),
+    text,
+    createdAt: Date.now(),
+  });
   const scopeThreads = () => {
     if (state.scope === "page") return pageThreads();
-    const rank = (x) =>
+    const rank = (x: ReviewThread) =>
       normPath(x.path) === state.path ? "" : normPath(x.path);
     return [...state.threads].sort((a, b) =>
       rank(a) === rank(b) ? byTime(a, b) : rank(a) < rank(b) ? -1 : 1,
@@ -95,7 +159,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     render();
   }
 
-  function ago(ts) {
+  function ago(ts: number) {
     const seconds = Math.round((ts - Date.now()) / 1000);
     const abs = Math.abs(seconds);
     if (abs < 45) return relative.format(0, "second");
@@ -105,7 +169,12 @@ export function createApp({ store, shortcuts = true } = {}) {
   }
 
   // ---------- small pieces ----------
-  const iconBtn = (icon, label, onclick, extra = "") =>
+  const iconBtn = (
+    icon: Icon,
+    label: string,
+    onclick: () => void,
+    extra = "",
+  ) =>
     h("button", {
       class: `icon-btn ${extra}`,
       type: "button",
@@ -114,10 +183,10 @@ export function createApp({ store, shortcuts = true } = {}) {
       html: icons[icon],
       onclick,
     });
-  const textBtn = (label, onclick, extra = "") =>
+  const textBtn = (label: string, onclick: () => void, extra = "") =>
     h("button", { class: `text-btn ${extra}`, type: "button", onclick }, label);
 
-  function chip(anchor) {
+  function chip(anchor: ReviewAnchor) {
     if (!anchor.source)
       return h("span", { class: "chip" }, `<${anchor.tag}> · ${t.noSource}`);
     return h(
@@ -126,21 +195,23 @@ export function createApp({ store, shortcuts = true } = {}) {
         class: "chip",
         type: "button",
         title: anchor.source,
-        onclick: () => copyText(anchor.source, t.sourceCopied),
+        onclick: () => copyText(anchor.source!, t.sourceCopied),
       },
       shortSource(anchor.source),
     );
   }
 
-  /**
-   * @param {{
-   *   placeholder: string,
-   *   label: string,
-   *   onSubmit: (text: string) => void,
-   *   autofocus?: boolean,
-   * }} options
-   */
-  function composer({ placeholder, label, onSubmit, autofocus }) {
+  function composer({
+    placeholder,
+    label,
+    onSubmit,
+    autofocus,
+  }: {
+    placeholder: string;
+    label: string;
+    onSubmit: (text: string) => void;
+    autofocus?: boolean;
+  }) {
     const textarea = h("textarea", {
       rows: "1",
       placeholder,
@@ -178,14 +249,14 @@ export function createApp({ store, shortcuts = true } = {}) {
     return { node: h("div", { class: "composer" }, textarea, send), textarea };
   }
 
-  function toast(message) {
+  function toast(message: string) {
     el.toast.textContent = message;
     el.toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (el.toast.hidden = true), 1800);
   }
 
-  function copyText(text, done) {
+  function copyText(text: string, done: string) {
     const write = navigator.clipboard?.writeText(text);
     if (!write) return toast(t.copyFailed);
     write.then(
@@ -196,7 +267,14 @@ export function createApp({ store, shortcuts = true } = {}) {
 
   // ---------- dock (toolbar) ----------
   function renderDock() {
-    const tool = (icon, label, key, onclick, pressed, count) =>
+    const tool = (
+      icon: Icon,
+      label: string,
+      key: string,
+      onclick: () => void,
+      pressed?: boolean,
+      count?: number,
+    ) =>
       h(
         "button",
         {
@@ -243,7 +321,7 @@ export function createApp({ store, shortcuts = true } = {}) {
   const toggleMode = () =>
     setMode(state.mode === "comment" ? "idle" : "comment");
 
-  function setMode(mode) {
+  function setMode(mode: State["mode"]) {
     state.mode = mode;
     if (mode === "idle") state.draft = null;
     render();
@@ -263,7 +341,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     renderPins();
   }
 
-  function exportPrompt(scope = state.scope) {
+  function exportPrompt(scope: State["scope"] = state.scope) {
     const list = (scope === "page" ? pageThreads() : state.threads).filter(
       (x) => !x.resolvedAt,
     );
@@ -282,7 +360,7 @@ export function createApp({ store, shortcuts = true } = {}) {
   // ---------- pins ----------
   function renderPins() {
     pins.clear();
-    const nodes = [];
+    const nodes: HTMLElement[] = [];
     pageThreads().forEach((thread, index) => {
       const active = thread.id === state.openId;
       // Resolved threads leave the page; they come back while open from the inbox.
@@ -321,7 +399,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     frame = 0;
     if (!mounted) return;
     // A framework that owns <html> may drop nodes it does not know.
-    if (!host.isConnected) document.documentElement.append(host);
+    if (!host!.isConnected) document.documentElement.append(host!);
     checkPath();
     for (const pin of pins.values()) {
       const point = pointFor(pin.anchor, resolve(pin.anchor));
@@ -336,7 +414,7 @@ export function createApp({ store, shortcuts = true } = {}) {
   }
 
   function placePopover() {
-    const card = el.popover.firstElementChild;
+    const card = el.popover.firstElementChild as HTMLElement | null;
     const pin = pins.get(state.draft ? "draft" : state.openId);
     if (!card) return;
     const width = card.offsetWidth;
@@ -358,7 +436,7 @@ export function createApp({ store, shortcuts = true } = {}) {
 
   // ---------- popover ----------
   function renderPopover() {
-    let card = null;
+    let card: HTMLElement | null = null;
     if (state.draft) {
       card = draftCard();
     } else if (state.openId) {
@@ -380,14 +458,14 @@ export function createApp({ store, shortcuts = true } = {}) {
       autofocus: true,
       onSubmit: createThread,
     });
-    state.draft.textarea = box.textarea;
+    state.draft!.textarea = box.textarea;
     return h(
       "div",
       { class: "popover draft", role: "dialog", "aria-label": t.post },
       h(
         "div",
         { class: "card-head" },
-        chip(state.draft.anchor),
+        chip(state.draft!.anchor),
         h("span", { class: "spacer" }),
         iconBtn("close", t.cancel, closePopover),
       ),
@@ -395,7 +473,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     );
   }
 
-  function threadCard(thread) {
+  function threadCard(thread: ReviewThread) {
     const resolved = !!thread.resolvedAt;
     const remove = state.confirmDelete
       ? h(
@@ -450,7 +528,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     );
   }
 
-  function commentRow(thread, c) {
+  function commentRow(thread: ReviewThread, c: ReviewComment) {
     const editing = state.editing === c.id;
     const time = h(
       "span",
@@ -476,7 +554,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     );
   }
 
-  function editBox(c) {
+  function editBox(c: ReviewComment) {
     const textarea = h("textarea", { rows: "3", "aria-label": t.edit });
     textarea.value = c.text;
     const save = () => {
@@ -517,7 +595,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     );
   }
 
-  function createThread(text) {
+  function createThread(text: string) {
     state.threads.push({
       id: uid(),
       path: location.pathname,
@@ -525,7 +603,7 @@ export function createApp({ store, shortcuts = true } = {}) {
       title: document.title || "",
       createdAt: Date.now(),
       resolvedAt: null,
-      anchor: state.draft.anchor,
+      anchor: state.draft!.anchor,
       viewport: { w: window.innerWidth, h: window.innerHeight },
       env: readEnv(window),
       comments: [newComment(text)],
@@ -534,20 +612,20 @@ export function createApp({ store, shortcuts = true } = {}) {
     commit();
   }
 
-  function toggleResolved(thread) {
+  function toggleResolved(thread: ReviewThread) {
     thread.resolvedAt = thread.resolvedAt ? null : Date.now();
     if (thread.resolvedAt) state.openId = null;
     commit();
   }
 
-  function removeThread(thread) {
+  function removeThread(thread: ReviewThread) {
     state.threads = state.threads.filter((x) => x !== thread);
     state.openId = null;
     state.confirmDelete = false;
     commit();
   }
 
-  function removeComment(thread, c) {
+  function removeComment(thread: ReviewThread, c: ReviewComment) {
     thread.comments = thread.comments.filter((x) => x !== c);
     if (!thread.comments.length) return removeThread(thread);
     commit();
@@ -563,7 +641,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     renderInbox();
   }
 
-  function toggleThread(id) {
+  function toggleThread(id: string) {
     const next = state.openId === id ? null : id;
     closePopover();
     if (!next) return;
@@ -574,7 +652,7 @@ export function createApp({ store, shortcuts = true } = {}) {
   }
 
   // From the inbox: go to the thread's page if needed, then show it.
-  function openThread(thread) {
+  function openThread(thread: ReviewThread) {
     if (normPath(thread.path) !== state.path) {
       try {
         sessionStorage.setItem(
@@ -595,10 +673,10 @@ export function createApp({ store, shortcuts = true } = {}) {
     const offscreen =
       rect && (rect.bottom < 0 || rect.top > window.innerHeight);
     if (offscreen || (target && pointFor(thread.anchor, target).clipped))
-      target.el.scrollIntoView({ block: "center" });
+      target!.el.scrollIntoView({ block: "center" });
   }
 
-  function stepThread(step) {
+  function stepThread(step: number) {
     if (state.draft?.textarea?.value.trim()) return toast(t.draftInProgress);
     const open = pageThreads().filter((x) => !x.resolvedAt);
     if (!open.length) return toast(t.empty);
@@ -613,12 +691,12 @@ export function createApp({ store, shortcuts = true } = {}) {
   }
 
   function consumeFocus() {
-    let focus = null;
+    let focus: { id: string; ts: number } | null = null;
     try {
       focus = JSON.parse(sessionStorage.getItem(FOCUS_KEY) ?? "null");
     } catch {}
     if (!focus) return;
-    const thread = state.threads.find((x) => x.id === focus.id);
+    const thread = state.threads.find((x) => x.id === focus!.id);
     const fresh = Date.now() - focus.ts < FOCUS_TTL_MS;
     if (fresh && thread && normPath(thread.path) !== state.path) return;
     try {
@@ -635,7 +713,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     const open = all.filter((x) => !x.resolvedAt);
     const done = all.filter((x) => x.resolvedAt);
     const shown = state.filter === "open" ? open : done;
-    const tab = (label, pressed, onclick) =>
+    const tab = (label: string, pressed: boolean, onclick: () => void) =>
       h(
         "button",
         {
@@ -646,14 +724,14 @@ export function createApp({ store, shortcuts = true } = {}) {
         },
         label,
       );
-    const set = (patch) => () => {
+    const set = (patch: Partial<State>) => () => {
       Object.assign(state, { confirmClear: false }, patch);
       renderDock();
       renderInbox();
     };
 
-    const items = [];
-    let lastPath = null;
+    const items: HTMLElement[] = [];
+    let lastPath: string | null = null;
     for (const thread of shown) {
       const path = normPath(thread.path);
       if (state.scope === "all" && path !== lastPath) {
@@ -745,7 +823,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     );
   }
 
-  function inboxItem(thread) {
+  function inboxItem(thread: ReviewThread) {
     const first = thread.comments[0];
     const replies = thread.comments.length - 1;
     const here = normPath(thread.path) === state.path;
@@ -785,7 +863,7 @@ export function createApp({ store, shortcuts = true } = {}) {
   // ---------- comment mode ----------
   // The overlay takes every pointer event while comment mode is on, so the
   // page itself never sees the click that drops a pin.
-  function elementUnder(x, y) {
+  function elementUnder(x: number, y: number): Element {
     for (const node of document.elementsFromPoint(x, y)) {
       if (node === host) continue;
       return node === document.documentElement ? document.body : node;
@@ -793,7 +871,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     return document.body;
   }
 
-  function highlight(x, y) {
+  function highlight(x: number, y: number) {
     const target = elementUnder(x, y);
     const rect = target.getBoundingClientRect();
     const box = el.highlight;
@@ -811,7 +889,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     el.label.classList.toggle("below", rect.top < 26);
   }
 
-  function pick(e) {
+  function pick(e: MouseEvent) {
     if (!e.isTrusted) return;
     if (state.draft?.textarea?.value.trim()) {
       toast(t.draftInProgress);
@@ -828,9 +906,9 @@ export function createApp({ store, shortcuts = true } = {}) {
 
   // Wheel events land on the overlay, which scrolls the document but not a
   // scrollable panel underneath; pass them on to the panel.
-  function forwardWheel(e) {
+  function forwardWheel(e: WheelEvent) {
     for (
-      let node = elementUnder(e.clientX, e.clientY);
+      let node: Element | null = elementUnder(e.clientX, e.clientY);
       node && node !== document.body && node !== document.documentElement;
       node = node.parentElement
     ) {
@@ -868,13 +946,13 @@ export function createApp({ store, shortcuts = true } = {}) {
     return false;
   }
 
-  const isEditable = (node) =>
+  const isEditable = (node: EventTarget | null) =>
     node instanceof Element &&
     node.closest(
       "input, textarea, select, [contenteditable]:not([contenteditable='false'])",
     ) !== null;
 
-  const KEYS = {
+  const KEYS: Record<string, (() => void) | undefined> = {
     c: toggleMode,
     i: toggleInbox,
     h: togglePins,
@@ -885,7 +963,7 @@ export function createApp({ store, shortcuts = true } = {}) {
 
   // Single keys, never while typing and never with a modifier, so the
   // browser's and the site's own combinations keep working.
-  function shortcut(e) {
+  function shortcut(e: KeyboardEvent) {
     if (
       !shortcuts ||
       e.metaKey ||
@@ -901,9 +979,9 @@ export function createApp({ store, shortcuts = true } = {}) {
     return true;
   }
 
-  function onKey(e) {
+  function onKey(e: KeyboardEvent) {
     // Keys typed into this UI are handled on the shadow root.
-    if (composing(e) || e.composedPath().includes(host)) return;
+    if (composing(e) || e.composedPath().includes(host!)) return;
     if (e.key === "Escape" ? escape() : shortcut(e)) e.stopPropagation();
   }
 
@@ -930,7 +1008,24 @@ export function createApp({ store, shortcuts = true } = {}) {
     renderInbox();
   }
 
-  function listen(target, type, handler, options) {
+  function listen<K extends keyof WindowEventMap>(
+    target: Window,
+    type: K,
+    handler: (e: WindowEventMap[K]) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  function listen<K extends keyof HTMLElementEventMap>(
+    target: HTMLElement | ShadowRoot,
+    type: K,
+    handler: (e: HTMLElementEventMap[K]) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  function listen(
+    target: EventTarget,
+    type: string,
+    handler: EventListener,
+    options?: boolean | AddEventListenerOptions,
+  ) {
     target.addEventListener(type, handler, options);
     cleanups.push(() => target.removeEventListener(type, handler, options));
   }
@@ -1005,7 +1100,7 @@ export function createApp({ store, shortcuts = true } = {}) {
         if (
           state.mode === "idle" &&
           state.openId &&
-          !e.composedPath().includes(host)
+          !e.composedPath().includes(host!)
         )
           closePopover();
       },
@@ -1014,10 +1109,12 @@ export function createApp({ store, shortcuts = true } = {}) {
     listen(window, "scroll", scheduleLayout, { capture: true, passive: true });
     listen(window, "resize", scheduleLayout);
     listen(window, "popstate", scheduleLayout);
-    for (const method of ["pushState", "replaceState"]) {
+    for (const method of ["pushState", "replaceState"] as const) {
       const original = history[method];
-      /** @this {History} */
-      const patched = function (...args) {
+      const patched = function (
+        this: History,
+        ...args: Parameters<History["pushState"]>
+      ) {
         const result = original.apply(this, args);
         scheduleLayout();
         return result;
@@ -1065,7 +1162,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     cancelAnimationFrame(frame);
     clearTimeout(toastTimer);
     for (const cleanup of cleanups.splice(0)) cleanup();
-    host.remove();
+    host!.remove();
     host = root = null;
   }
 

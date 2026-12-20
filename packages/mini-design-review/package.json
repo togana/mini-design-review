@@ -5,34 +5,30 @@
   "type": "module",
   "exports": {
     "./vite": {
-      "types": "./vite.d.ts",
-      "default": "./vite.js"
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
     },
     "./annotate": {
-      "types": "./annotate.d.ts",
-      "default": "./annotate.js"
+      "types": "./dist/annotate.d.ts",
+      "default": "./dist/annotate.js"
     },
     "./client": {
-      "types": "./client.d.ts",
-      "default": "./client.js"
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
     },
     "./runtime": {
-      "types": "./runtime/index.d.ts",
-      "default": "./runtime/index.js"
+      "types": "./dist/runtime/index.d.ts",
+      "default": "./dist/runtime/index.js"
     }
   },
   "files": [
-    "vite.js",
-    "vite.d.ts",
-    "annotate.js",
-    "annotate.d.ts",
-    "client.js",
-    "client.d.ts",
-    "paths.js",
-    "runtime",
+    "dist",
     "README.md"
   ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "prepare": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "tsc"
   },

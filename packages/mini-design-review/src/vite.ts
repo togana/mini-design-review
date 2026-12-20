@@ -1,6 +1,22 @@
 import { fileURLToPath } from "node:url";
+import type { Plugin } from "vite";
 import { annotateJsx } from "./annotate.js";
 import { resolveRoot, toSourcePath } from "./paths.js";
+
+export interface DesignReviewOptions {
+  /** Defaults to `process.env.MINI_DESIGN_REVIEW === "1"`. Keep it to preview builds. */
+  enabled?: boolean;
+  /** Directory that source paths are relative to. Defaults to the repository root (nearest `.git`), else Vite's root. */
+  root?: string;
+  /** File extensions to annotate. Defaults to `["jsx", "tsx"]`. */
+  extensions?: string[];
+  /** Extra query parameters under which a module is still the file's own source. */
+  sourceQueries?: string[];
+  /** localStorage key for the comments. */
+  storageKey?: string;
+  /** Single-key shortcuts (C, I, H, P, J, K). Defaults to true; turn off if they clash with the app's own. */
+  shortcuts?: boolean;
+}
 
 const CLIENT_ID = "mini-design-review/client";
 const HTML_URL = "/@mini-design-review/client";
@@ -16,7 +32,7 @@ const RUNTIME_ENTRY = fileURLToPath(
 // `routes/foo.tsx`. `v` and `t` are Vite's cache-busting parameters.
 const SOURCE_QUERIES = ["tsr-split", "tsr-shared", "v", "t"];
 
-export function isEnabled(options = {}) {
+export function isEnabled(options: DesignReviewOptions = {}): boolean {
   return options.enabled ?? process.env.MINI_DESIGN_REVIEW === "1";
 }
 
@@ -27,7 +43,7 @@ export function isEnabled(options = {}) {
  *   to the root route or the client entry.
  * When disabled it does nothing and that import resolves to an empty module.
  */
-export function designReview(options = {}) {
+export function designReview(options: DesignReviewOptions = {}): Plugin[] {
   if (!isEnabled(options))
     return [{ name: "mini-design-review", apply: () => false }];
   return [sourcePlugin(options), runtimePlugin(options)];
@@ -36,9 +52,12 @@ export function designReview(options = {}) {
 // The file path behind a module id, or null when the id is not plain source
 // (`?raw`, `?url`, virtual modules, dependencies).
 export function sourceFileOf(
-  id,
-  { extensions = ["jsx", "tsx"], queries = SOURCE_QUERIES } = {},
-) {
+  id: string,
+  {
+    extensions = ["jsx", "tsx"],
+    queries = SOURCE_QUERIES,
+  }: { extensions?: string[]; queries?: string[] } = {},
+): string | null {
   if (id.startsWith("\0") || id.includes("#")) return null;
   const mark = id.indexOf("?");
   const file = mark === -1 ? id : id.slice(0, mark);
@@ -52,12 +71,12 @@ export function sourceFileOf(
   return file;
 }
 
-function sourcePlugin(options) {
+function sourcePlugin(options: DesignReviewOptions): Plugin {
   const match = {
     extensions: options.extensions,
     queries: [...SOURCE_QUERIES, ...(options.sourceQueries ?? [])],
   };
-  let root = null;
+  let root: string | null = null;
   return {
     name: "mini-design-review:source",
     enforce: "pre",
@@ -84,13 +103,14 @@ function sourcePlugin(options) {
   };
 }
 
-function runtimePlugin(options) {
+function runtimePlugin(options: DesignReviewOptions): Plugin {
   const runtimeOptions = JSON.stringify({
     storageKey: options.storageKey,
     shortcuts: options.shortcuts,
   });
-  const isServer = (context) =>
-    context.environment.config.consumer === "server";
+  const isServer = (context: {
+    environment: { config: { consumer: string } };
+  }) => context.environment.config.consumer === "server";
   return {
     name: "mini-design-review:runtime",
     enforce: "pre",

@@ -1,26 +1,28 @@
 // Comments live in this browser only: one localStorage entry per origin.
 // Anything with the same three methods (load / save / subscribe) can replace
 // it, for example a store backed by an API.
+import type { ReviewStore } from "./types.js";
+
 const DEFAULT_KEY = "mini-design-review:v1";
 
-/**
- * @param {{ key?: string, storage?: Pick<Storage, "getItem" | "setItem"> }} [options]
- */
 export function createLocalStore({
   key = DEFAULT_KEY,
   storage = globalThis.localStorage,
-} = {}) {
+}: {
+  key?: string;
+  storage?: Pick<Storage, "getItem" | "setItem">;
+} = {}): ReviewStore {
   // localStorage can throw (blocked storage, sandboxed frames); the UI then
   // keeps working for the lifetime of the page.
-  const memory = new Map();
-  const get = (k) => {
+  const memory = new Map<string, string>();
+  const get = (k: string) => {
     try {
       return storage.getItem(k);
     } catch {
       return memory.get(k) ?? null;
     }
   };
-  const set = (k, v) => {
+  const set = (k: string, v: string) => {
     memory.set(k, v);
     try {
       storage.setItem(k, v);
@@ -45,7 +47,7 @@ export function createLocalStore({
     },
     // Other tabs on the same origin.
     subscribe(callback) {
-      const onStorage = (e) => {
+      const onStorage = (e: StorageEvent) => {
         if (e.key === key) callback();
       };
       globalThis.addEventListener?.("storage", onStorage);

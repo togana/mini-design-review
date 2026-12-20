@@ -2,4 +2,6 @@
 #MISE description="型が合っているかを検査する（パッケージと例のすべて）"
 set -euo pipefail
 
+# 例はパッケージの dist の型を読むので、先にビルドしておく
+pnpm --filter mini-design-review run build
 exec pnpm -r run typecheck "$@"

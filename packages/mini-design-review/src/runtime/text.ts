@@ -28,16 +28,16 @@ export const t = {
   empty: "コメントはまだありません",
   emptyHint: "コメントモードで要素をクリックすると追加できます",
   emptyHintKey: "C キーを押してから要素をクリックすると追加できます",
-  copied: (n) => `${n} 件のコメントをプロンプトとしてコピーしました`,
+  copied: (n: number) => `${n} 件のコメントをプロンプトとしてコピーしました`,
   copyFailed: "コピーできませんでした",
   nothingToCopy: "未解決のコメントがありません",
   sourceCopied: "ソース位置をコピーしました",
   clearResolved: "解決済みを削除",
   detached: "要素が見つかりません",
   noSource: "ソース位置なし",
-  replies: (n) => `返信 ${n} 件`,
+  replies: (n: number) => `返信 ${n} 件`,
   draftInProgress: "入力中のコメントがあります",
-  promptTitle: (n) => `# デザインレビューのフィードバック (${n} 件)`,
+  promptTitle: (n: number) => `# デザインレビューのフィードバック (${n} 件)`,
   promptIntro:
     "preview 上で集めたデザインフィードバックです。各項目のコメントに従って修正してください。\n" +
     "`file` はビルド時に付けたソース位置 (リポジトリのルートからの相対パス:行:列) です。" +

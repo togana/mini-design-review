@@ -1,25 +1,29 @@
 import { describe, expect, test } from "vitest";
-import { buildPrompt } from "../runtime/prompt.js";
-import { createLocalStore } from "../runtime/store.js";
+import { buildPrompt } from "../src/runtime/prompt.js";
+import { createLocalStore } from "../src/runtime/store.js";
+import type { ReviewThread } from "../src/runtime/types.js";
 
-const thread = (over = {}) => ({
-  id: "a",
-  path: "/about",
-  createdAt: 1,
-  resolvedAt: null,
-  viewport: { w: 1280, h: 800 },
-  anchor: {
-    source: "src/routes/about.tsx:11:7",
-    sourceDepth: 0,
-    sourceTag: "h1",
-    selector: "body > main > h1",
-    tag: "h1",
-    text: "About",
-    size: { w: 300, h: 40 },
-  },
-  comments: [{ id: "c1", text: "余白を広げる", createdAt: 1 }],
-  ...over,
-});
+// Stored threads may come from any store, so the fixture leaves fields out
+// and the tests below pass values of the wrong type on purpose.
+const thread = (over: object = {}) =>
+  ({
+    id: "a",
+    path: "/about",
+    createdAt: 1,
+    resolvedAt: null,
+    viewport: { w: 1280, h: 800 },
+    anchor: {
+      source: "src/routes/about.tsx:11:7",
+      sourceDepth: 0,
+      sourceTag: "h1",
+      selector: "body > main > h1",
+      tag: "h1",
+      text: "About",
+      size: { w: 300, h: 40 },
+    },
+    comments: [{ id: "c1", text: "余白を広げる", createdAt: 1 }],
+    ...over,
+  }) as ReviewThread;
 
 describe("buildPrompt()", () => {
   test("is empty without threads", () => {
@@ -152,10 +156,10 @@ describe("buildPrompt()", () => {
 
 describe("createLocalStore()", () => {
   const fake = () => {
-    const data = new Map();
+    const data = new Map<string, string>();
     return {
-      getItem: (k) => data.get(k) ?? null,
-      setItem: (k, v) => data.set(k, String(v)),
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => data.set(k, String(v)),
     };
   };
 

@@ -1,3 +1,5 @@
+// The shapes the runtime stores and exposes.
+
 export interface ReviewComment {
   id: string;
   text: string;
@@ -14,6 +16,23 @@ export interface ReviewEnv {
   scheme: "dark" | "light";
 }
 
+/** Where a thread is attached: see anchor.ts. */
+export interface ReviewAnchor {
+  source: string | null;
+  sourceDepth: number;
+  sourceTag: string | null;
+  sourceIndex: number;
+  selector: string;
+  tag: string;
+  id: string | null;
+  text: string;
+  role: string | null;
+  label: string | null;
+  offset: { x: number; y: number };
+  page: { x: number; y: number };
+  size: { w: number; h: number };
+}
+
 export interface ReviewThread {
   id: string;
   path: string;
@@ -21,21 +40,7 @@ export interface ReviewThread {
   title?: string;
   createdAt: number;
   resolvedAt: number | null;
-  anchor: {
-    source: string | null;
-    sourceDepth: number;
-    sourceTag: string | null;
-    sourceIndex: number;
-    selector: string;
-    tag: string;
-    id: string | null;
-    text: string;
-    role: string | null;
-    label: string | null;
-    offset: { x: number; y: number };
-    page: { x: number; y: number };
-    size: { w: number; h: number };
-  };
+  anchor: ReviewAnchor;
   viewport?: { w: number; h: number };
   env?: ReviewEnv;
   comments: ReviewComment[];
@@ -62,18 +67,3 @@ export interface StartOptions {
   /** Single-key shortcuts (C, I, H, P, J, K). Defaults to true. Esc always works. */
   shortcuts?: boolean;
 }
-
-export declare function start(options?: StartOptions): ReviewApp | null;
-export declare function createLocalStore(options?: {
-  key?: string;
-  storage?: Pick<Storage, "getItem" | "setItem">;
-}): ReviewStore;
-export declare function buildPrompt(
-  threads: ReviewThread[],
-  options?: { origin?: string },
-): string;
-export declare function describeUserAgent(ua: string | null | undefined): {
-  browser: string | null;
-  os: string | null;
-};
-export declare function readEnv(win: Window): ReviewEnv;

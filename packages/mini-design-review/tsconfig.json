@@ -1,19 +1,15 @@
 {
-  // 本体は JS と手書きの .d.ts。同じ名前の .d.ts がある .js は include だけだと
-  // 外されるので、files で明示する。
-  "files": ["vite.js", "annotate.js", "client.js", "runtime/index.js"],
-  "include": ["*.js", "*.d.ts", "runtime", "test"],
+  // 型の検査だけ（src とテスト）。出力は tsconfig.build.json
+  "include": ["src", "test"],
   "compilerOptions": {
-    "allowJs": true,
-    "checkJs": true,
-    "noEmit": true,
-    // JS に引数ごとの型や null の扱いまでは書かないので、この 2 つは外す
     "strict": true,
-    "noImplicitAny": false,
-    "strictNullChecks": false,
+    "noEmit": true,
     "module": "NodeNext",
-    "target": "ES2023",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    // 書いたままの JS を出す。利用側の Vite がアプリの target に合わせて変換する
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true
   }
 }

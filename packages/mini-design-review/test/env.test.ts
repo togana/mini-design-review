@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { describeUserAgent, readEnv } from "../runtime/env.js";
+import { describeUserAgent, readEnv } from "../src/runtime/env.js";
 
 const MAC =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko)";
@@ -70,7 +70,7 @@ describe("readEnv()", () => {
   const win = (over = {}) => ({
     navigator: { userAgent: `${MAC} Chrome/143.0.0.0 Safari/537.36` },
     devicePixelRatio: 1.7999999523162842,
-    matchMedia: (query) => ({
+    matchMedia: (query: string) => ({
       matches: query === "(prefers-color-scheme: dark)",
     }),
     ...over,

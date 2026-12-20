@@ -1,21 +1,26 @@
 import { t } from "./text.js";
+import type { ReviewAnchor, ReviewEnv, ReviewThread } from "./types.js";
 
 const PLAIN_FILE = /^[\w.@()[\]+\-/ $~]+:\d+(?::\d+)?$/;
 const PLAIN_NAME = /^[A-Za-z][\w .]{0,39}$/;
 
 // Text read from the page is untrusted: keep it on one line, quoted.
-const quote = (value, max = 200) => JSON.stringify(String(value).slice(0, max));
+const quote = (value: unknown, max = 200) =>
+  JSON.stringify(String(value).slice(0, max));
 
 // Stored threads may come from a custom store, so each value is checked
 // before it is written out.
-function envLines(env) {
+function envLines(
+  env: { [K in keyof ReviewEnv]?: unknown } | null | undefined,
+): string[] {
   if (!env || typeof env !== "object") return [];
-  const lines = [];
+  const lines: string[] = [];
   const dpr = Number(env.dpr);
   if (dpr > 0 && dpr < 100) lines.push(`- pixel-ratio: ${dpr}`);
   if (env.scheme === "dark" || env.scheme === "light")
     lines.push(`- color-scheme: ${env.scheme}`);
-  const plain = (x) => typeof x === "string" && PLAIN_NAME.test(x);
+  const plain = (x: unknown): x is string =>
+    typeof x === "string" && PLAIN_NAME.test(x);
   if (plain(env.browser))
     lines.push(
       `- browser: ${env.browser}${plain(env.os) ? ` on ${env.os}` : ""}`,
@@ -24,19 +29,23 @@ function envLines(env) {
   return lines;
 }
 
-const byPageThenTime = (a, b) =>
+const byPageThenTime = (a: ReviewThread, b: ReviewThread) =>
   a.path === b.path ? a.createdAt - b.createdAt : a.path < b.path ? -1 : 1;
 
 /**
  * Markdown for a coding agent. Field names (`file:`, `selector:`, ...) are
  * fixed English, as agents expect.
  */
-export function buildPrompt(threads, { origin = "" } = {}) {
+export function buildPrompt(
+  threads: ReviewThread[],
+  { origin = "" }: { origin?: string } = {},
+): string {
   const list = [...threads].sort(byPageThenTime);
   if (!list.length) return "";
   const lines = [t.promptTitle(list.length), "", t.promptIntro, ""];
   list.forEach((thread, index) => {
-    const a = thread.anchor ?? {};
+    // Stored threads may come from a custom store, so any field may be missing.
+    const a: Partial<ReviewAnchor> = thread.anchor ?? {};
     lines.push(
       `## ${index + 1}. <${a.tag ?? "element"}> on ${thread.path}`,
       "",

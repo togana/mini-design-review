@@ -7,11 +7,34 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { HtmlTagDescriptor, Plugin } from "vite";
 import { describe, expect, test } from "vitest";
-import { findRepoRoot, toSourcePath } from "../paths.js";
-import { designReview, sourceFileOf } from "../vite.js";
+import { findRepoRoot, toSourcePath } from "../src/paths.js";
+import {
+  type DesignReviewOptions,
+  designReview,
+  sourceFileOf,
+} from "../src/vite.js";
 
-const byName = (plugins, name) => plugins.find((p) => p.name === name);
+// The hooks in the shapes this package gives them. Vite types each hook as a
+// union of a function and an object, and calls them with its own context.
+interface Hooks {
+  enforce: string;
+  configResolved(config: { root: string }): void;
+  transform: {
+    order: string;
+    handler(code: string, id: string): { code: string } | null;
+  };
+  resolveId(this: unknown, id: string): string | null;
+  load(id: string | null): string;
+  transformIndexHtml: {
+    order: string;
+    handler(html: string): HtmlTagDescriptor[];
+  };
+}
+
+const byName = (plugins: Plugin[], name: string) =>
+  plugins.find((p) => p.name === name) as unknown as Hooks;
 const client = { environment: { config: { consumer: "client" } } };
 const server = { environment: { config: { consumer: "server" } } };
 
@@ -20,7 +43,7 @@ describe("designReview()", () => {
     const plugins = designReview({ enabled: false });
     // Vite also allows a string `apply`; the inert plugin uses a function.
     expect(
-      plugins.every((p) => /** @type {() => boolean} */ (p.apply)() === false),
+      plugins.every((p) => (p.apply as () => boolean)() === false),
     ).toBeTruthy();
     expect(
       plugins.every(
@@ -100,7 +123,7 @@ describe("sourceFileOf()", () => {
 });
 
 describe("source plugin", () => {
-  const setup = (options = {}) => {
+  const setup = (options: DesignReviewOptions = {}) => {
     const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "mdr-")));
     const source = byName(
       designReview({ enabled: true, root, ...options }),
@@ -121,7 +144,7 @@ describe("source plugin", () => {
         "export const A = () => <p>a</p>;",
         path.join(root, "apps/web/src/App.tsx"),
       );
-      expect(out.code).toMatch(
+      expect(out!.code).toMatch(
         /<p data-mdr-src="apps\/web\/src\/App\.tsx:1:24">/,
       );
     } finally {
@@ -139,7 +162,7 @@ describe("source plugin", () => {
         path.join(root, "apps/web/src/routes/about.tsx") +
           "?tsr-split=component",
       );
-      expect(out.code).toMatch(
+      expect(out!.code).toMatch(
         /<h1 data-mdr-src="apps\/web\/src\/routes\/about\.tsx:3:10">/,
       );
     } finally {
@@ -178,7 +201,7 @@ describe("source plugin", () => {
         "export const A = () => <p>a</p>;",
         path.join(repo, "apps/web/src/App.tsx"),
       );
-      expect(out.code).toMatch(/data-mdr-src="apps\/web\/src\/App\.tsx:1:24"/);
+      expect(out!.code).toMatch(/data-mdr-src="apps\/web\/src\/App\.tsx:1:24"/);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
@@ -207,8 +230,12 @@ describe("runtime plugin", () => {
     expect(inBrowser).not.toBe(onServer);
     expect(plugin.load(onServer)).toBe("export {};");
     const code = plugin.load(inBrowser);
-    const [, entry] = code.match(/^import\((".*?")\)/);
-    expect(existsSync(JSON.parse(entry)), entry).toBeTruthy();
+    const [, entry] = code.match(/^import\((".*?")\)/)!;
+    // The entry sits next to this module: dist/runtime/index.js once built,
+    // and here, where the tests import src/, the .ts file beside it.
+    const file: string = JSON.parse(entry);
+    expect(file.endsWith("/runtime/index.js"), file).toBeTruthy();
+    expect(existsSync(file.replace(/\.js$/, ".ts")), file).toBeTruthy();
     expect(code).toMatch(/m\.start\(\{\}\)/);
     expect(plugin.resolveId.call(client, "/src/main.tsx")).toBeNull();
   });
@@ -233,6 +260,8 @@ describe("runtime plugin", () => {
       attrs: { type: "module", src: "/@mini-design-review/client" },
       injectTo: "body",
     });
-    expect(plugin.resolveId.call(client, tag.attrs.src)).toBeTruthy();
+    expect(
+      plugin.resolveId.call(client, tag.attrs!.src as string),
+    ).toBeTruthy();
   });
 });

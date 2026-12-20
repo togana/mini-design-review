@@ -9,7 +9,7 @@ import { readEnv } from "./env.js";
 import { icons } from "./icons.js";
 import { buildPrompt, itemId } from "./prompt.js";
 import { t } from "./text.js";
-import { CSS_TEXT } from "./styles.js";
+import { CSS_TEXT, NARROW } from "./styles.js";
 import type {
   ReviewAnchor,
   ReviewApp,
@@ -57,7 +57,6 @@ interface Elements {
 const FOCUS_KEY = "mini-design-review:focus";
 const FOCUS_TTL_MS = 15_000;
 const PIN = 28;
-const NARROW = "(max-width: 640px)";
 
 const normPath = (p: string) =>
   (p.length > 1 ? p.replace(/\/+$/, "") : p) || "/";
@@ -69,14 +68,14 @@ const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229;
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
-  props?: Record<string, unknown> | null,
+  props?: { icon?: Icon; [key: string]: unknown } | null,
   ...kids: (Child | Child[])[]
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props ?? {})) {
     if (value == null || value === false) continue;
     if (key === "class") node.className = value as string;
-    else if (key === "html") node.innerHTML = value as string;
+    else if (key === "icon") node.innerHTML = icons[value as Icon];
     else if (key.startsWith("on"))
       node.addEventListener(key.slice(2), value as EventListener);
     else node.setAttribute(key, value === true ? "" : (value as string));
@@ -169,7 +168,7 @@ export function createApp({
       type: "button",
       title: label,
       "aria-label": label,
-      html: icons[icon],
+      icon,
       onclick,
     });
   const textBtn = (label: string, onclick: () => void, extra = "") =>
@@ -230,7 +229,7 @@ export function createApp({
       title: `${label} (⌘/Ctrl+Enter)`,
       "aria-label": label,
       disabled: true,
-      html: icons.send,
+      icon: "send",
       onclick: submit,
     });
     textarea.addEventListener("input", () => {
@@ -285,7 +284,7 @@ export function createApp({
           "aria-label": label,
           "aria-keyshortcuts": shortcuts && key,
           "aria-pressed": String(!!pressed),
-          html: icons[icon],
+          icon,
           onclick,
         },
         count ? h("span", { class: "badge" }, String(count)) : null,
@@ -380,7 +379,7 @@ export function createApp({
       nodes.push(node);
     });
     if (state.draft) {
-      const node = h("div", { class: "pin draft", html: icons.plus });
+      const node = h("div", { class: "pin draft", icon: "plus" });
       pins.set("draft", { node, anchor: state.draft.anchor });
       nodes.push(node);
     }
@@ -630,24 +629,24 @@ export function createApp({
     commit();
   }
 
-  function closePopover() {
-    state.openId = null;
-    state.draft = null;
-    state.editing = null;
-    state.confirmDelete = false;
+  function showThread(id: string | null) {
+    Object.assign(state, {
+      openId: id,
+      draft: null,
+      editing: null,
+      confirmDelete: false,
+    });
     renderPins();
     renderPopover();
     renderInbox();
   }
 
+  function closePopover() {
+    showThread(null);
+  }
+
   function toggleThread(id: string) {
-    const next = state.openId === id ? null : id;
-    closePopover();
-    if (!next) return;
-    state.openId = next;
-    renderPins();
-    renderPopover();
-    renderInbox();
+    showThread(state.openId === id ? null : id);
   }
 
   function openThread(thread: ReviewThread) {
@@ -661,11 +660,7 @@ export function createApp({
       location.assign(thread.path + (thread.search ?? ""));
       return;
     }
-    closePopover();
-    state.openId = thread.id;
-    renderPins();
-    renderPopover();
-    renderInbox();
+    showThread(thread.id);
     const target = resolve(thread.anchor);
     const rect = target?.el.getBoundingClientRect();
     const offscreen =
@@ -829,7 +824,7 @@ export function createApp({
         class: `item${thread.id === state.openId ? " current" : ""}`,
         type: "button",
         onclick: () => {
-          if (state.inbox && window.matchMedia?.(NARROW).matches) toggleInbox();
+          if (window.matchMedia?.(NARROW).matches) toggleInbox();
           openThread(thread);
         },
       },
@@ -966,9 +961,12 @@ export function createApp({
     return true;
   }
 
+  const handleKey = (e: KeyboardEvent) =>
+    !composing(e) && (e.key === "Escape" ? escape() : shortcut(e));
+
   function onKey(e: KeyboardEvent) {
-    if (composing(e) || e.composedPath().includes(host!)) return;
-    if (e.key === "Escape" ? escape() : shortcut(e)) e.stopPropagation();
+    if (e.composedPath().includes(host!)) return;
+    if (handleKey(e)) e.stopPropagation();
   }
 
   function checkPath() {
@@ -1066,7 +1064,7 @@ export function createApp({
     listen(el.overlay, "click", pick);
     listen(el.overlay, "wheel", forwardWheel, { passive: false });
     listen(root, "keydown", (e) => {
-      if (!composing(e)) e.key === "Escape" ? escape() : shortcut(e);
+      handleKey(e);
       e.stopPropagation();
     });
     listen(root, "keyup", (e) => e.stopPropagation());

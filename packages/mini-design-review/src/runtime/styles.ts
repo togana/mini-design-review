@@ -2,6 +2,8 @@ const CURSOR = encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M3 25V9a7 7 0 0 1 7-7h8a7 7 0 0 1 7 7v6a7 7 0 0 1-7 7H8z" fill="#2563eb" stroke="#fff" stroke-width="2"/><path d="M14 8v8M10 12h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
 );
 
+export const NARROW = "(max-width: 640px)";
+
 export const CSS_TEXT = `
 :host {
   --bg: #fff; --fg: #171717; --muted: #6b7280; --line: rgba(0,0,0,.1); --hover: rgba(0,0,0,.06);
@@ -111,7 +113,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
 .badge { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; line-height: 1; }
 .toast { position: fixed; z-index: 7; left: 50%; bottom: 72px; translate: -50% 0; padding: 6px 12px; border-radius: 999px; background: rgba(17,17,17,.94); color: #fff; font-size: 12px; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .pin { transition: none; } }
-@media (max-width: 640px) {
+@media ${NARROW} {
   .inbox { top: auto; left: 8px; right: 8px; bottom: 72px; width: auto; max-width: none; height: min(70vh, 560px); max-height: calc(100vh - 88px); font-size: 15px; }
   .inbox-title { font-size: 16px; }
   .inbox .tab, .inbox .text-btn { padding: 6px 12px; font-size: 14px; }

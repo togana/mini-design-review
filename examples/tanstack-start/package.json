@@ -1,0 +1,27 @@
+{
+  "name": "example-tanstack-start",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "dev": "MINI_DESIGN_REVIEW=1 vite dev",
+    "build": "MINI_DESIGN_REVIEW=1 vite build",
+    "build:off": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "example-shared": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "mini-design-review": "workspace:*",
+    "vite": "catalog:"
+  }
+}

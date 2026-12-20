@@ -1,0 +1,272 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fff;
+  --fg: #1a1a1a;
+  --muted: #666;
+  --line: #e5e5e5;
+  --soft: #f6f6f6;
+  --strong-bg: #111;
+  --strong-fg: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111;
+    --fg: #ededed;
+    --muted: #a3a3a3;
+    --line: #2e2e2e;
+    --soft: #1c1c1c;
+    --strong-bg: #ededed;
+    --strong-fg: #111;
+  }
+}
+body {
+  font-family:
+    system-ui,
+    -apple-system,
+    "Hiragino Sans",
+    sans-serif;
+  margin: 0;
+  color: var(--fg);
+  background: var(--bg);
+  line-height: 1.7;
+}
+a {
+  color: inherit;
+}
+code,
+kbd,
+pre {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+code {
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--soft);
+}
+kbd {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--soft);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.header strong {
+  margin-right: 8px;
+}
+.header a {
+  padding: 2px 10px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+.header a[aria-current="page"] {
+  background: var(--soft);
+  color: var(--fg);
+}
+.badge {
+  margin-left: auto;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 24px 160px;
+}
+h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+  line-height: 1.3;
+}
+main > h2 {
+  margin: 40px 0 8px;
+  font-size: 18px;
+}
+p {
+  margin: 0 0 12px;
+}
+.lead {
+  color: var(--muted);
+}
+.note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.steps {
+  margin: 32px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  position: relative;
+  padding: 0 0 20px 44px;
+  counter-increment: step;
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  border-radius: 50%;
+  background: var(--strong-bg);
+  color: var(--strong-fg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 28px;
+  text-align: center;
+}
+/* The line that joins one step number to the next. */
+.steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 13.5px;
+  top: 34px;
+  bottom: 6px;
+  border-left: 1px solid var(--line);
+}
+.steps h2 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  line-height: 28px;
+}
+.steps p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.try {
+  padding: 20px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+.try > h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.try > :last-child {
+  margin-bottom: 0;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 16px 0;
+}
+.card {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.card h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.row .note {
+  margin: 0;
+}
+.cta {
+  flex: none;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--strong-bg);
+  color: var(--strong-fg);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.scroller {
+  height: 132px;
+  margin: 16px 0 8px;
+  padding: 8px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.scroller p {
+  margin: 0;
+  line-height: 2.2;
+}
+
+.keys {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.keys th,
+.keys td {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: normal;
+}
+.keys th {
+  width: 1%;
+  padding-right: 24px;
+  white-space: nowrap;
+}
+.sample {
+  margin: 0 0 12px;
+  padding: 16px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.states {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .header {
+    padding: 10px 16px;
+  }
+  .header strong {
+    margin-right: 0;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

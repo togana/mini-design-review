@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, expect, test } from "vitest";
 import { describeUserAgent, readEnv } from "../runtime/env.js";
 
 const MAC =
@@ -51,16 +50,19 @@ describe("describeUserAgent()", () => {
   ];
   for (const [ua, browser, os] of cases) {
     test(`${browser} on ${os}`, () => {
-      assert.deepEqual(describeUserAgent(ua), { browser, os });
+      expect(describeUserAgent(ua)).toStrictEqual({ browser, os });
     });
   }
 
   test("gives null for what it does not recognise", () => {
-    assert.deepEqual(describeUserAgent("curl/8.7.1"), {
+    expect(describeUserAgent("curl/8.7.1")).toStrictEqual({
       browser: null,
       os: null,
     });
-    assert.deepEqual(describeUserAgent(undefined), { browser: null, os: null });
+    expect(describeUserAgent(undefined)).toStrictEqual({
+      browser: null,
+      os: null,
+    });
   });
 });
 
@@ -75,7 +77,7 @@ describe("readEnv()", () => {
   });
 
   test("reads the browser, pixel ratio and color scheme", () => {
-    assert.deepEqual(readEnv(win()), {
+    expect(readEnv(win())).toStrictEqual({
       browser: "Chrome 143",
       os: "macOS",
       ua: `${MAC} Chrome/143.0.0.0 Safari/537.36`,
@@ -85,10 +87,15 @@ describe("readEnv()", () => {
   });
 
   test("falls back when the window has little to say", () => {
-    assert.deepEqual(
+    expect(
       readEnv({ navigator: {}, matchMedia: () => ({ matches: false }) }),
-      { browser: null, os: null, ua: "", dpr: 1, scheme: "light" },
-    );
-    assert.equal(readEnv({}).scheme, "light");
+    ).toStrictEqual({
+      browser: null,
+      os: null,
+      ua: "",
+      dpr: 1,
+      scheme: "light",
+    });
+    expect(readEnv({}).scheme).toBe("light");
   });
 });

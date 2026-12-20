@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import {
   existsSync,
   mkdirSync,
@@ -8,7 +7,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { describe, expect, test } from "vitest";
 import { findRepoRoot, toSourcePath } from "../paths.js";
 import { designReview, sourceFileOf } from "../vite.js";
 
@@ -20,23 +19,23 @@ describe("designReview()", () => {
   test("is inert when disabled", () => {
     const plugins = designReview({ enabled: false });
     // Vite also allows a string `apply`; the inert plugin uses a function.
-    assert.ok(
+    expect(
       plugins.every((p) => /** @type {() => boolean} */ (p.apply)() === false),
-    );
-    assert.ok(
+    ).toBeTruthy();
+    expect(
       plugins.every(
         (p) => !p.transform && !p.resolveId && !p.transformIndexHtml,
       ),
-    );
+    ).toBeTruthy();
   });
 
   test("falls back to MINI_DESIGN_REVIEW=1", () => {
     const before = process.env.MINI_DESIGN_REVIEW;
     try {
       process.env.MINI_DESIGN_REVIEW = "1";
-      assert.equal(designReview().length, 2);
+      expect(designReview()).toHaveLength(2);
       delete process.env.MINI_DESIGN_REVIEW;
-      assert.equal(designReview().length, 1);
+      expect(designReview()).toHaveLength(1);
     } finally {
       if (before === undefined) delete process.env.MINI_DESIGN_REVIEW;
       else process.env.MINI_DESIGN_REVIEW = before;
@@ -48,32 +47,28 @@ describe("designReview()", () => {
       designReview({ enabled: true }),
       "mini-design-review:source",
     );
-    assert.equal(source.enforce, "pre");
-    assert.equal(source.transform.order, "pre");
+    expect(source.enforce).toBe("pre");
+    expect(source.transform.order).toBe("pre");
   });
 });
 
 describe("sourceFileOf()", () => {
   test("accepts plain source files", () => {
-    assert.equal(sourceFileOf("/repo/src/App.tsx"), "/repo/src/App.tsx");
-    assert.equal(sourceFileOf("/repo/src/App.jsx"), "/repo/src/App.jsx");
+    expect(sourceFileOf("/repo/src/App.tsx")).toBe("/repo/src/App.tsx");
+    expect(sourceFileOf("/repo/src/App.jsx")).toBe("/repo/src/App.jsx");
   });
 
   test("accepts TanStack Router's split modules and Vite's cache busters", () => {
-    assert.equal(
-      sourceFileOf("/repo/src/routes/about.tsx?tsr-split=component"),
+    expect(sourceFileOf("/repo/src/routes/about.tsx?tsr-split=component")).toBe(
       "/repo/src/routes/about.tsx",
     );
-    assert.equal(
-      sourceFileOf("/repo/src/routes/about.tsx?tsr-shared=1"),
+    expect(sourceFileOf("/repo/src/routes/about.tsx?tsr-shared=1")).toBe(
       "/repo/src/routes/about.tsx",
     );
-    assert.equal(
+    expect(
       sourceFileOf("/repo/src/routes/about.tsx?tsr-split=component&v=abc123"),
-      "/repo/src/routes/about.tsx",
-    );
-    assert.equal(
-      sourceFileOf("/repo/src/App.tsx?t=1700000000000"),
+    ).toBe("/repo/src/routes/about.tsx");
+    expect(sourceFileOf("/repo/src/App.tsx?t=1700000000000")).toBe(
       "/repo/src/App.tsx",
     );
   });
@@ -90,19 +85,17 @@ describe("sourceFileOf()", () => {
       "/repo/src/util.js",
       "/repo/src/App.tsx#hash",
     ]) {
-      assert.equal(sourceFileOf(id), null, id);
+      expect(sourceFileOf(id), id).toBeNull();
     }
   });
 
   test("takes extra extensions and queries", () => {
-    assert.equal(
-      sourceFileOf("/repo/src/App.js", { extensions: ["js"] }),
+    expect(sourceFileOf("/repo/src/App.js", { extensions: ["js"] })).toBe(
       "/repo/src/App.js",
     );
-    assert.equal(
+    expect(
       sourceFileOf("/repo/src/App.tsx?mine=1", { queries: ["mine"] }),
-      "/repo/src/App.tsx",
-    );
+    ).toBe("/repo/src/App.tsx");
   });
 });
 
@@ -128,8 +121,7 @@ describe("source plugin", () => {
         "export const A = () => <p>a</p>;",
         path.join(root, "apps/web/src/App.tsx"),
       );
-      assert.match(
-        out.code,
+      expect(out.code).toMatch(
         /<p data-mdr-src="apps\/web\/src\/App\.tsx:1:24">/,
       );
     } finally {
@@ -147,8 +139,7 @@ describe("source plugin", () => {
         path.join(root, "apps/web/src/routes/about.tsx") +
           "?tsr-split=component",
       );
-      assert.match(
-        out.code,
+      expect(out.code).toMatch(
         /<h1 data-mdr-src="apps\/web\/src\/routes\/about\.tsx:3:10">/,
       );
     } finally {
@@ -160,13 +151,11 @@ describe("source plugin", () => {
     const { root, transform, done } = setup();
     try {
       const code = "export const A = () => <p>a</p>;";
-      assert.equal(transform(code, "/somewhere/else/App.tsx"), null);
-      assert.equal(
+      expect(transform(code, "/somewhere/else/App.tsx")).toBeNull();
+      expect(
         transform(code, path.join(root, "apps/web/src/App.tsx") + "?raw"),
-        null,
-      );
-      assert.equal(
-        transform(code, path.join(root, "node_modules/x/App.tsx")),
+      ).toBeNull();
+      expect(transform(code, path.join(root, "node_modules/x/App.tsx"))).toBe(
         null,
       );
     } finally {
@@ -179,7 +168,7 @@ describe("source plugin", () => {
     try {
       mkdirSync(path.join(repo, ".git"));
       mkdirSync(path.join(repo, "apps/web"), { recursive: true });
-      assert.equal(findRepoRoot(path.join(repo, "apps/web")), repo);
+      expect(findRepoRoot(path.join(repo, "apps/web"))).toBe(repo);
       const source = byName(
         designReview({ enabled: true }),
         "mini-design-review:source",
@@ -189,19 +178,18 @@ describe("source plugin", () => {
         "export const A = () => <p>a</p>;",
         path.join(repo, "apps/web/src/App.tsx"),
       );
-      assert.match(out.code, /data-mdr-src="apps\/web\/src\/App\.tsx:1:24"/);
+      expect(out.code).toMatch(/data-mdr-src="apps\/web\/src\/App\.tsx:1:24"/);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
   });
 
   test("toSourcePath uses forward slashes and refuses paths outside the root", () => {
-    assert.equal(
-      toSourcePath("C:\\repo\\src\\App.tsx", "C:\\repo", path.win32),
+    expect(toSourcePath("C:\\repo\\src\\App.tsx", "C:\\repo", path.win32)).toBe(
       "src/App.tsx",
     );
-    assert.equal(toSourcePath("/other/App.tsx", "/repo", path.posix), null);
-    assert.equal(toSourcePath("/repo", "/repo", path.posix), null);
+    expect(toSourcePath("/other/App.tsx", "/repo", path.posix)).toBeNull();
+    expect(toSourcePath("/repo", "/repo", path.posix)).toBeNull();
   });
 });
 
@@ -216,13 +204,13 @@ describe("runtime plugin", () => {
       "mini-design-review/client",
     );
     const onServer = plugin.resolveId.call(server, "mini-design-review/client");
-    assert.notEqual(inBrowser, onServer);
-    assert.equal(plugin.load(onServer), "export {};");
+    expect(inBrowser).not.toBe(onServer);
+    expect(plugin.load(onServer)).toBe("export {};");
     const code = plugin.load(inBrowser);
     const [, entry] = code.match(/^import\((".*?")\)/);
-    assert.ok(existsSync(JSON.parse(entry)), entry);
-    assert.match(code, /m\.start\(\{\}\)/);
-    assert.equal(plugin.resolveId.call(client, "/src/main.tsx"), null);
+    expect(existsSync(JSON.parse(entry)), entry).toBeTruthy();
+    expect(code).toMatch(/m\.start\(\{\}\)/);
+    expect(plugin.resolveId.call(client, "/src/main.tsx")).toBeNull();
   });
 
   test("passes the UI options on to the runtime", () => {
@@ -233,18 +221,18 @@ describe("runtime plugin", () => {
     const code = plugin.load(
       plugin.resolveId.call(client, "mini-design-review/client"),
     );
-    assert.match(code, /m\.start\(\{"storageKey":"k","shortcuts":false\}\)/);
+    expect(code).toMatch(/m\.start\(\{"storageKey":"k","shortcuts":false\}\)/);
   });
 
   test("injects a module script at the end of <body>", () => {
     const plugin = runtime();
-    assert.equal(plugin.transformIndexHtml.order, "pre");
+    expect(plugin.transformIndexHtml.order).toBe("pre");
     const [tag] = plugin.transformIndexHtml.handler("<html></html>");
-    assert.deepEqual(tag, {
+    expect(tag).toStrictEqual({
       tag: "script",
       attrs: { type: "module", src: "/@mini-design-review/client" },
       injectTo: "body",
     });
-    assert.ok(plugin.resolveId.call(client, tag.attrs.src));
+    expect(plugin.resolveId.call(client, tag.attrs.src)).toBeTruthy();
   });
 });

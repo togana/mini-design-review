@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, expect, test } from "vitest";
 import { SOURCE_ATTR, annotateJsx } from "../annotate.js";
 
 const run = (
@@ -13,19 +12,18 @@ describe("annotateJsx", () => {
     const out = run(
       'export const A = () => (\n  <main className="a">\n    <h1>Hi</h1>\n  </main>\n);\n',
     );
-    assert.match(
-      out.code,
+    expect(out.code).toMatch(
       /<main data-mdr-src="src\/App\.tsx:2:3" className="a">/,
     );
-    assert.match(out.code, /<h1 data-mdr-src="src\/App\.tsx:3:5">Hi<\/h1>/);
+    expect(out.code).toMatch(/<h1 data-mdr-src="src\/App\.tsx:3:5">Hi<\/h1>/);
   });
 
   test("leaves components, member expressions, namespaces and fragments alone", () => {
     const out = run(
       "const A = () => <><Foo /><UI.Card /><svg:rect /><this.x /><p>ok</p></>;",
     );
-    assert.equal(out.code.match(new RegExp(SOURCE_ATTR, "g")).length, 1);
-    assert.match(out.code, /<p data-mdr-src=/);
+    expect(out.code.match(new RegExp(SOURCE_ATTR, "g"))).toHaveLength(1);
+    expect(out.code).toMatch(/<p data-mdr-src=/);
   });
 
   test("skips elements without a box and keeps body", () => {
@@ -35,44 +33,42 @@ describe("annotateJsx", () => {
     const tagged = [...out.code.matchAll(/<(\w+) data-mdr-src=/g)].map(
       (m) => m[1],
     );
-    assert.deepEqual(tagged, ["body", "div"]);
+    expect(tagged).toStrictEqual(["body", "div"]);
   });
 
   test("counts columns in UTF-16 units after non-ASCII text", () => {
     const out = run("const A = () => <p>日本語<b>太字</b></p>;");
-    assert.match(out.code, /<b data-mdr-src="src\/App\.tsx:1:23">/);
+    expect(out.code).toMatch(/<b data-mdr-src="src\/App\.tsx:1:23">/);
   });
 
   test("does not annotate twice", () => {
     const once = run("const A = () => <p>a</p>;");
-    assert.equal(run(once.code), null);
+    expect(run(once.code)).toBeNull();
   });
 
   test("handles TypeScript syntax in .tsx", () => {
     const out = run(
       "const id = <T,>(x: T): T => x;\nexport const A = ({ n }: { n: number }) => <p>{id(n) as number}</p>;",
     );
-    assert.match(out.code, /<p data-mdr-src="src\/App\.tsx:2:44">/);
+    expect(out.code).toMatch(/<p data-mdr-src="src\/App\.tsx:2:44">/);
   });
 
   test("returns null when there is nothing to do", () => {
-    assert.equal(run("export const n = 1;"), null);
-    assert.equal(
-      run("export const lt = (a: number, b: number) => a < b;"),
+    expect(run("export const n = 1;")).toBeNull();
+    expect(run("export const lt = (a: number, b: number) => a < b;")).toBe(
       null,
     );
-    assert.equal(run("const A = () => <Foo />;"), null);
-    assert.equal(
+    expect(run("const A = () => <Foo />;")).toBeNull();
+    expect(
       run("const A = () => <p>;"),
-      null,
       "syntax errors are left to the real compiler",
-    );
+    ).toBeNull();
   });
 
   test("returns a source map that points at the real file", () => {
     const out = run("const A = () => <p>a</p>;");
-    assert.deepEqual(out.map.sources, ["/repo/src/App.tsx"]);
-    assert.ok(out.map.mappings.length > 0);
+    expect(out.map.sources).toStrictEqual(["/repo/src/App.tsx"]);
+    expect(out.map.mappings.length).toBeGreaterThan(0);
   });
 
   test("escapes characters that would end the attribute", () => {
@@ -81,8 +77,7 @@ describe("annotateJsx", () => {
       "/repo/a.tsx",
       'we"ird/{x}.tsx',
     );
-    assert.match(
-      out.code,
+    expect(out.code).toMatch(
       /data-mdr-src="we&#34;ird\/&#123;x&#125;\.tsx:1:17"/,
     );
   });

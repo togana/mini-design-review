@@ -3,4 +3,4 @@
 #MISE dir="{{config_root}}/packages/mini-design-review"
 set -euo pipefail
 
-exec node --test "$@"
+exec pnpm exec vitest run "$@"

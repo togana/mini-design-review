@@ -33,7 +33,7 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "vitest run",
     "typecheck": "tsc"
   },
   "dependencies": {
@@ -42,7 +42,8 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "vite": "^8.0.0"

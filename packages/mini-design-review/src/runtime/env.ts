@@ -11,9 +11,10 @@ const BROWSERS: [string, RegExp][] = [
   ["Safari", /\bVersion\/(\d+(?:\.\d+)?).*\bSafari\//],
 ];
 
+// No versions: OSes freeze theirs in the UA (iOS 26 Safari says OS 18_6).
 const SYSTEMS: [string, RegExp][] = [
   ["Android", /\bAndroid\b/],
-  ["iOS", /\b(?:iPhone|iPad|iPod)\b.*?\bOS (\d+)_/],
+  ["iOS", /\b(?:iPhone|iPad|iPod)\b/],
   ["Windows", /\bWindows NT\b/],
   ["ChromeOS", /\bCrOS\b/],
   ["macOS", /\bMac OS X\b/],

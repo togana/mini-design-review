@@ -3,6 +3,9 @@
 // it, for example a store backed by an API.
 const DEFAULT_KEY = "mini-design-review:v1";
 
+/**
+ * @param {{ key?: string, storage?: Pick<Storage, "getItem" | "setItem"> }} [options]
+ */
 export function createLocalStore({
   key = DEFAULT_KEY,
   storage = globalThis.localStorage,

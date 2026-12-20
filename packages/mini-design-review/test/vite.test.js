@@ -19,7 +19,10 @@ const server = { environment: { config: { consumer: "server" } } };
 describe("designReview()", () => {
   test("is inert when disabled", () => {
     const plugins = designReview({ enabled: false });
-    assert.ok(plugins.every((p) => p.apply() === false));
+    // Vite also allows a string `apply`; the inert plugin uses a function.
+    assert.ok(
+      plugins.every((p) => /** @type {() => boolean} */ (p.apply)() === false),
+    );
     assert.ok(
       plugins.every(
         (p) => !p.transform && !p.resolveId && !p.transformIndexHtml,

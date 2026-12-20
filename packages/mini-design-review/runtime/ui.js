@@ -43,6 +43,10 @@ function shortSource(source) {
   return `${m[1].split("/").slice(-2).join("/")}:${m[2]}`;
 }
 
+/**
+ * @param {{ store?: import("./index.js").ReviewStore, shortcuts?: boolean }} [options]
+ * @returns {import("./index.js").ReviewApp}
+ */
 export function createApp({ store, shortcuts = true } = {}) {
   const relative = new Intl.RelativeTimeFormat("ja", { numeric: "auto" });
   const state = {
@@ -67,6 +71,7 @@ export function createApp({ store, shortcuts = true } = {}) {
   let root = null;
   let mounted = false;
   let frame = 0;
+  /** @type {number | ReturnType<typeof setTimeout>} */
   let toastTimer = 0;
 
   // ---------- data ----------
@@ -127,6 +132,14 @@ export function createApp({ store, shortcuts = true } = {}) {
     );
   }
 
+  /**
+   * @param {{
+   *   placeholder: string,
+   *   label: string,
+   *   onSubmit: (text: string) => void,
+   *   autofocus?: boolean,
+   * }} options
+   */
   function composer({ placeholder, label, onSubmit, autofocus }) {
     const textarea = h("textarea", {
       rows: "1",
@@ -1003,6 +1016,7 @@ export function createApp({ store, shortcuts = true } = {}) {
     listen(window, "popstate", scheduleLayout);
     for (const method of ["pushState", "replaceState"]) {
       const original = history[method];
+      /** @this {History} */
       const patched = function (...args) {
         const result = original.apply(this, args);
         scheduleLayout();

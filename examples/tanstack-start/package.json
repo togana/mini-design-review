@@ -7,7 +7,8 @@
     "dev": "MINI_DESIGN_REVIEW=1 vite dev",
     "build": "MINI_DESIGN_REVIEW=1 vite build",
     "build:off": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@tanstack/react-router": "catalog:",
@@ -22,6 +23,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "mini-design-review": "workspace:*",
+    "typescript": "catalog:",
     "vite": "catalog:"
   }
 }

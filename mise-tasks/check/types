@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="型が合っているかを検査する（パッケージと例のすべて）"
+set -euo pipefail
+
+exec pnpm -r run typecheck "$@"

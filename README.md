@@ -23,6 +23,7 @@ pnpm install
 | Vite SPA の例 (:5173) | `mise run dev:spa` | `pnpm --filter example-vite-spa run dev` |
 | 整形する | `mise run format` | `pnpm exec prettier --write .` |
 | 整形の検査 | `mise run check:format` | `pnpm exec prettier --check .` |
+| 型の検査 | `mise run check:types` | `pnpm -r run typecheck` |
 
 整形は Prettier のデフォルトのルールです（設定ファイルなし）。自動生成物、`.claude`、Markdown は `.prettierignore` で対象外にしています。
 

@@ -215,4 +215,23 @@ describe("createLocalStore()", () => {
     store.save([thread()]);
     expect(store.load()).toHaveLength(1);
   });
+
+  test("keeps working in memory when reading localStorage itself throws", () => {
+    // A sandboxed iframe without allow-same-origin throws from the getter.
+    const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("denied", "SecurityError");
+      },
+    });
+    try {
+      const store = createLocalStore();
+      store.save([thread()]);
+      expect(store.load()).toHaveLength(1);
+    } finally {
+      if (before) Object.defineProperty(globalThis, "localStorage", before);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
 });

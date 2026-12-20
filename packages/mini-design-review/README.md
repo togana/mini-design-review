@@ -171,9 +171,12 @@ start({
 
 リポジトリのルートで行います。手順は[ルートの README](../../README.md) にあります。
 
+TypeScript で書き、`src/` を `tsc` で `dist/` にビルドしたものを公開します。`pnpm install` のときにも `prepare` でビルドされます。テストは Vitest で、`src/` をそのまま読みます。
+
 ```bash
 pnpm install
 pnpm --filter mini-design-review test
+pnpm --filter mini-design-review run build
 pnpm --filter example-vite-spa run dev
 pnpm --filter example-tanstack-start run dev
 ```

@@ -17,13 +17,17 @@ pnpm install
 
 | やること | mise | pnpm |
 | --- | --- | --- |
-| テスト | `mise run test` | `pnpm --filter mini-design-review test` |
-| 両方の例をビルド | `mise run build` | `pnpm --filter "./examples/*" run build` |
+| テスト (Vitest) | `mise run test` | `pnpm --filter mini-design-review test` |
+| パッケージをビルド | — | `pnpm --filter mini-design-review run build` |
+| パッケージを直しながらビルドし続ける | — | `pnpm --filter mini-design-review run dev` |
+| パッケージと両方の例をビルド | `mise run build` | `pnpm --filter "{./examples/*}..." run build` |
 | TanStack Start の例 (:3000) | `mise run dev:start` | `pnpm --filter example-tanstack-start run dev` |
 | Vite SPA の例 (:5173) | `mise run dev:spa` | `pnpm --filter example-vite-spa run dev` |
 | 整形する | `mise run format` | `pnpm exec prettier --write .` |
 | 整形の検査 | `mise run check:format` | `pnpm exec prettier --check .` |
 | 型の検査 | `mise run check:types` | `pnpm -r run typecheck` |
+
+パッケージは TypeScript で、例は `packages/mini-design-review/dist` を読みます。`dist` は `pnpm install` のときに作られ、mise の `build`・`dev:*`・`check:types` は先にビルドし直します。pnpm のコマンドを直接使うときは、パッケージを直したあとにビルドしてください。
 
 整形は Prettier のデフォルトのルールです（設定ファイルなし）。自動生成物、`.claude`、Markdown は `.prettierignore` で対象外にしています。
 

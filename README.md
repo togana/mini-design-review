@@ -1,0 +1,29 @@
+# mini-design-review (workspace)
+
+- `packages/mini-design-review` — パッケージ本体。使い方は [README](packages/mini-design-review/README.md)
+- `examples/vite-spa` — index.html のある Vite + React の例
+- `examples/tanstack-start` — TanStack Start (SSR) の例
+- `examples/shared` — 両方の例が表示するページ（使い方、早見表）とスタイル。ここを直すと両方の例に反映される
+- `scripts/check-output.mjs` — ビルド出力に付いたソース位置を一覧する (`node scripts/check-output.mjs examples/tanstack-start/dist`)
+
+## 開発
+
+pnpm のワークスペースです。node と pnpm の版は `package.json` の `devEngines.runtime` と `packageManager` に書いてあり、[mise](https://mise.jdx.dev/) がそれを読みます。依存の版は `pnpm-workspace.yaml` の `catalog` にまとめ、各 `package.json` には `catalog:` と書きます。
+
+```bash
+mise trust        # 初回だけ。mise.toml を読ませる
+pnpm install
+```
+
+| やること | mise | pnpm |
+| --- | --- | --- |
+| テスト | `mise run test` | `pnpm --filter mini-design-review test` |
+| 両方の例をビルド | `mise run build` | `pnpm --filter "./examples/*" run build` |
+| TanStack Start の例 (:3000) | `mise run dev:start` | `pnpm --filter example-tanstack-start run dev` |
+| Vite SPA の例 (:5173) | `mise run dev:spa` | `pnpm --filter example-vite-spa run dev` |
+| 整形する | `mise run format` | `pnpm exec prettier --write .` |
+| 整形の検査 | `mise run check:format` | `pnpm exec prettier --check .` |
+
+整形は Prettier のデフォルトのルールです（設定ファイルなし）。自動生成物、`.claude`、Markdown は `.prettierignore` で対象外にしています。
+
+2 つの例は、ツールの使い方を説明するページを兼ねています。例ごとに持つのはルーティングとヘッダーだけで、TanStack Start の例には読み込み中・エラー・見つからない、の 3 つのページが加わります。

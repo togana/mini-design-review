@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Vite SPA の例を起動する（http://localhost:5173）"
+#MISE dir="{{config_root}}/examples/vite-spa"
+#MISE raw=true
+set -euo pipefail
+
+exec pnpm run dev --port 5173 "$@"

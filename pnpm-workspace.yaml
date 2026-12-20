@@ -1,0 +1,29 @@
+packages:
+  - packages/*
+  - examples/*
+
+# 依存の版はすべてここに書く。各 package.json には catalog: と書く。
+# 版は範囲（^ や ~）にせず、1 つに固定する
+catalogMode: strict
+# pnpm add で足すときも、固定した版で書き込む
+saveExact: true
+catalog:
+  "@tanstack/react-router": 1.171.0
+  "@tanstack/react-start": 1.170.1
+  "@types/node": 22.20.8
+  "@types/react": 19.3.4
+  "@types/react-dom": 19.3.0
+  "@vitejs/plugin-react": 6.3.1
+  magic-string: 1.5.1
+  prettier: 3.10.3
+  react: 19.3.1
+  react-dom: 19.3.1
+  vite: 8.4.4
+
+# パッケージに同梱されたAI用スキル。pnpm install が .claude/skills/ にリンクを張る。
+# 移行用などの不要なものは入れず、使うものだけを選ぶ。
+permissions:
+  "@tanstack/react-start":
+    skills: [react-start]
+  "@tanstack/react-router":
+    skills: [react-router]

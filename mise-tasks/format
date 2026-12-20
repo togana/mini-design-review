@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="書き方を自動でそろえる"
+set -euo pipefail
+
+exec prettier --write --log-level warn "${@:-.}"

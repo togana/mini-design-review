@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="パッケージのテストを実行する"
+#MISE dir="{{config_root}}/packages/mini-design-review"
+set -euo pipefail
+
+exec node --test "$@"

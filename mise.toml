@@ -1,0 +1,7 @@
+[settings]
+# node / pnpm のバージョンは package.json（devEngines.runtime / packageManager）から読む
+idiomatic_version_file_enable_tools = ["node", "pnpm"]
+
+[env]
+# タスクから node_modules のコマンドを直接呼べるようにする
+_.path = ["{{config_root}}/node_modules/.bin"]

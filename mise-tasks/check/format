@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="書き方がそろっているかを検査する（直すには mise run format）"
+set -euo pipefail
+
+exec prettier --check .

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="TanStack Start の例を起動する（http://localhost:3000）"
+#MISE dir="{{config_root}}/examples/tanstack-start"
+#MISE raw=true
+set -euo pipefail
+
+exec pnpm run dev --port 3000 "$@"

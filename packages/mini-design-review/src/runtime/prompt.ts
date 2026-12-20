@@ -3,6 +3,7 @@ import type { ReviewAnchor, ReviewEnv, ReviewThread } from "./types.js";
 
 const PLAIN_FILE = /^[\w.@()[\]+\-/ $~]+:\d+(?::\d+)?$/;
 const PLAIN_NAME = /^[A-Za-z][\w .]{0,39}$/;
+const PLAIN_ID = /^[\w-]+$/;
 
 // Text read from the page is untrusted: keep it on one line, quoted.
 const quote = (value: unknown, max = 200) =>
@@ -57,6 +58,10 @@ export function buildPrompt(
     }
     lines.pop();
     lines.push("");
+    // A stable handle for the item, so the agent can refer to it in its
+    // records and reports.
+    const id = `mdr-${String(thread.id)}`;
+    lines.push(`- id: ${PLAIN_ID.test(id) ? id : quote(id)}`);
     if (a.source) {
       lines.push(
         `- file: ${PLAIN_FILE.test(a.source) ? a.source : quote(a.source)}`,

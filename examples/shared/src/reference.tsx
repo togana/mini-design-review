@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
-// What P copies, shortened: the real text also starts with a short note for
-// the agent.
+// Checked against buildPrompt() by packages/mini-design-review/test/reference.test.ts.
 const sample = (
   url: string,
   selector: string,
@@ -11,6 +10,7 @@ const sample = (
 
 > 見出しをもう少し大きくしたい
 
+- id: mdr-mjq2k0x7a1b2c3
 - file: examples/shared/src/card.tsx:4:7
 - url: ${url}
 - selector: ${JSON.stringify(selector)}
@@ -26,11 +26,8 @@ export function Reference({
   selector,
   children,
 }: {
-  /** Where this example is served, e.g. http://localhost:5173/ */
   url: string;
-  /** The selector the tool reports for the first card's heading. */
   selector: string;
-  /** Sections only this example has. */
   children?: ReactNode;
 }) {
   return (
@@ -94,6 +91,8 @@ export function Reference({
       <h2>コピーされる文章</h2>
       <pre className="sample">{sample(url, selector)}</pre>
       <p className="note">
+        <code>id</code>{" "}
+        はコメントごとの名前で、エージェントとのやりとりで項目を指すのに使います。
         <code>file</code>{" "}
         はビルドのときに付けたソースの位置で、リポジトリのルートからのパスです。
         <code>selector</code> や <code>text</code>{" "}

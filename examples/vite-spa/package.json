@@ -1,0 +1,23 @@
+{
+  "name": "example-vite-spa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "MINI_DESIGN_REVIEW=1 vite dev",
+    "build": "MINI_DESIGN_REVIEW=1 vite build",
+    "build:off": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "example-shared": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "mini-design-review": "workspace:*",
+    "vite": "catalog:"
+  }
+}

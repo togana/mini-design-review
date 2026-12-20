@@ -1,6 +1,5 @@
+import { SOURCE_ATTR } from "../source-attr.js";
 import type { ReviewAnchor } from "./types.js";
-
-export const SOURCE_ATTR = "data-mdr-src";
 
 export interface Target {
   el: Element;

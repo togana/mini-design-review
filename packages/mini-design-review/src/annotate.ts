@@ -1,7 +1,8 @@
 import MagicString, { type SourceMap } from "magic-string";
 import { parseSync } from "vite";
+import { SOURCE_ATTR } from "./source-attr.js";
 
-export const SOURCE_ATTR = "data-mdr-src";
+export { SOURCE_ATTR };
 
 const SKIPPED = new Set([
   "html",

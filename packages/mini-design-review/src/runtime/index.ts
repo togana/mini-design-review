@@ -18,14 +18,15 @@ type RunningWindow = Window & { [RUNNING]?: ReviewApp };
  */
 export function start(options: StartOptions = {}): ReviewApp | null {
   if (typeof window === "undefined") return null;
-  if ((window as RunningWindow)[RUNNING])
-    return (window as RunningWindow)[RUNNING]!;
+  const win = window as RunningWindow;
+  const running = win[RUNNING];
+  if (running) return running;
   const {
     store = createLocalStore({ key: options.storageKey ?? undefined }),
     shortcuts,
   } = options;
   const app = createApp({ store, shortcuts });
-  (window as RunningWindow)[RUNNING] = app;
+  win[RUNNING] = app;
   const mount = () => setTimeout(() => app.mount(), 0);
   if (document.readyState === "complete") mount();
   else window.addEventListener("load", mount, { once: true });

@@ -51,8 +51,7 @@ export function buildPrompt(
       "",
     );
     for (const c of thread.comments) {
-      const [first, ...rest] = String(c.text).split("\n");
-      for (const line of [first, ...rest]) lines.push(`> ${line}`);
+      for (const line of String(c.text).split("\n")) lines.push(`> ${line}`);
       lines.push(">");
     }
     lines.pop();

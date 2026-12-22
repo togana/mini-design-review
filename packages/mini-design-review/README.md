@@ -1,11 +1,11 @@
 # mini-design-review
 
-preview 環境の画面に直接コメントを残し、ソース位置つきのプロンプトとして書き出すための Vite プラグインと UI です。
+preview 環境の画面に直接コメントを残し、ソース位置つきのプロンプトとして書き出すための、Vite と Next.js のプラグインと UI です。
 
 - 画面の要素をクリックしてピンを打ち、スレッド形式でコメントする
 - コメントには `src/routes/about.tsx:11:7` のようなソース位置が付く
 - 未解決のコメントをまとめて Markdown のプロンプトとしてコピーし、コーディングエージェントに渡す
-- Vite の SPA と TanStack Start (SSR、ルートの自動コード分割あり) で使える
+- Vite の SPA、TanStack Start (SSR、ルートの自動コード分割あり)、Next.js で使える
 
 コメントはブラウザの localStorage に保存します。サーバーやアカウントは不要です。
 
@@ -57,10 +57,38 @@ import '@togana/mini-design-review/client'
 
 この import は、プラグインが有効なブラウザ側ビルドでだけ UI に置き換わります。サーバー側と、プラグインが無効なビルドでは空のモジュールです。
 
+### Next.js
+
+Next.js 16.3 以降で使えます。Turbopack と webpack のどちらでも動きます。
+
+```ts
+// next.config.ts
+import type { NextConfig } from 'next'
+import { PHASE_PRODUCTION_SERVER } from 'next/constants'
+
+const config: NextConfig = {}
+
+export default async (phase: string) => {
+  if (phase === PHASE_PRODUCTION_SERVER) return config
+  const { withDesignReview } = await import('@togana/mini-design-review/next')
+  return withDesignReview(config)
+}
+```
+
+UI は自動で差し込まれます。アプリ側のコードは変えません。
+
+`next start` は本番でも `next.config.ts` を読みます。ファイルの先頭で import すると、devDependencies を入れない本番で起動しなくなるので、本番サーバーのときは読み込まない形にしています。`output: 'standalone'` のアプリは起動時に `next.config.ts` を読まないので、先頭で import して `export default withDesignReview(config)` と書けます。
+
+`.js` のファイルに JSX を書いている場合は、`withDesignReview(config, { extensions: ['js', 'jsx', 'tsx'] })` のように拡張子を足します。
+
 ### 有効にする条件を自分で決める
 
 ```ts
+// Vite
 designReview({ enabled: process.env.VERCEL_ENV === 'preview' })
+
+// Next.js
+withDesignReview(config, { enabled: process.env.VERCEL_ENV === 'preview' })
 ```
 
 ## 使い方
@@ -144,10 +172,12 @@ mini-task を使う場合の例です。使う側のリポジトリで `mini-tas
 
 ## オプション
 
+`designReview()` の引数と、`withDesignReview()` の 2 つ目の引数に渡します。`sourceQueries` は Vite だけのオプションです。
+
 | 名前 | 既定値 | 内容 |
 | --- | --- | --- |
 | `enabled` | `process.env.MINI_DESIGN_REVIEW === '1'` | 有効にするかどうか |
-| `root` | `.git` のあるディレクトリ (なければ Vite の `root`) | ソースパスの基準。この外にあるファイルには属性を付けない |
+| `root` | `.git` のあるディレクトリ (なければ Vite の `root`、Next.js ではコマンドを実行したディレクトリ) | ソースパスの基準。この外にあるファイルには属性を付けない |
 | `extensions` | `['jsx', 'tsx']` | 対象にする拡張子 |
 | `sourceQueries` | `[]` | 元のソースとして扱うクエリ名を追加する (`tsr-split` `tsr-shared` `v` `t` は組み込み) |
 | `storageKey` | `'mini-design-review:v1'` | localStorage のキー |
@@ -155,14 +185,20 @@ mini-task を使う場合の例です。使う側のリポジトリで `mini-tas
 
 ## しくみ
 
-**ビルド側** `designReview()` は 2 つのプラグインを返します。
+**ビルド側 (Vite)** `designReview()` は 2 つのプラグインを返します。
 
 - `mini-design-review:source` は `transform` フック (`order: 'pre'`) で、JSX の HTML 要素に `data-mdr-src="<相対パス>:<行>:<列>"` を足します。ほかのどのプラグインよりも先に動くので、行と列は元のファイルのままです。
 - `mini-design-review:runtime` は UI を読み込ませます。`index.html` へのスクリプト差し込みと、`@togana/mini-design-review/client` の置き換えを行います。
 
-JSX の解析には Vite 8 に同梱されているパーサー (`vite` の `parseSync`) を使います。パーサーを別に入れないので、依存は `magic-string` だけです。
-
 TanStack Router はルートファイルの `component` を `routes/about.tsx?tsr-split=component` という別モジュールに切り出します。このプラグインは `load` ではなく `transform` で動くので、切り出し後のモジュールも同じ経路で処理され、ルートファイルに直接書いた JSX にも位置が付きます。`?raw` や `?url` のような別形式の読み込みには触れません。
+
+**ビルド側 (Next.js)** `withDesignReview()` は、渡された設定に次の 3 つを足して返します。元の設定にある `turbopack.rules`、`webpack`、`instrumentationClientInject`、`env` は残ります。
+
+- `turbopack.rules` と `webpack` に、`data-mdr-src` を足すローダーを登録します。ほかのローダーよりも先に動くので、行と列は元のファイルのままです。Server Components と Client Components の両方に付けます。
+- `instrumentationClientInject` に、UI を起動するモジュールを足します。
+- `env` の `MINI_DESIGN_REVIEW_OPTIONS` で、UI のオプションをブラウザ側に渡します。
+
+JSX の解析には、どちらも `oxc-parser` を使います。
 
 **ブラウザ側** UI は `<mini-design-review>` という 1 つの要素の閉じた Shadow DOM の中に描画します。アプリの要素には属性もクラスも足さず、ページの読み込みが終わってから `<html>` の直下にマウントするので、React のハイドレーションには干渉しません。
 
@@ -184,14 +220,14 @@ start({
 })
 ```
 
-この場合は `@togana/mini-design-review/client` の代わりに自分で `start()` を呼びます。本番ビルドに入れないための条件分岐は自分で書いてください。
+この場合は `@togana/mini-design-review/client` の代わりに自分で `start()` を呼びます。Next.js では、`withDesignReview()` が差し込む既定の UI がアプリより先に起動するので、保存先を差し替えられません。本番ビルドに入れないための条件分岐は自分で書いてください。
 
 ## 制限
 
 - コメントはブラウザごと、オリジンごとに保存されます。ほかの人とは共有されません。デプロイごとに URL が変わる preview では、URL ごとに別のコメントになります。共有するときはプロンプトをコピーして渡します。
 - 位置が付くのは、`root` の中にある JSX / TSX の HTML 要素です。`node_modules` のコンポーネントが描画した要素は、位置のある最も近い祖先の位置になり、プロンプトにその旨が書かれます。
 - 有効なビルドの HTML には、ソースの相対パスが属性として含まれます。公開する本番ビルドでは無効にしてください（デモは、試せるようにあえて有効にしています）。
-- Vite 8 専用です。動作を確認したのは Vite 8、TanStack Start 1.170、React 19 の組み合わせです。`@togana/mini-design-review/annotate` を単体で使う場合も、同じ場所に `vite` が入っている必要があります。
+- 対応するのは Vite 8 と、Next.js 16.3 以降の 16 系です。動作を確認したのは、React 19 と、Vite 8、TanStack Start 1.170、Next.js 16.5 の組み合わせです。
 
 ## 開発
 
@@ -205,4 +241,5 @@ pnpm --filter mini-design-review test
 pnpm --filter mini-design-review run build
 pnpm --filter example-vite-spa run dev
 pnpm --filter example-tanstack-start run dev
+pnpm --filter example-nextjs run dev --port 3001
 ```

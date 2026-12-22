@@ -13,14 +13,15 @@ export function findRepoRoot(start: string): string | null {
   }
 }
 
-// Vite's module ids are real paths, so the root has to be one too.
+// The paths the bundlers hand us are real paths, so the root has to be one too.
+// `fallback` is Vite's root, or the current directory under Next.js.
 export function resolveRoot(
   explicit: string | undefined,
-  viteRoot: string,
+  fallback: string,
 ): string {
   const root = explicit
     ? path.resolve(process.cwd(), explicit)
-    : (findRepoRoot(viteRoot) ?? path.resolve(viteRoot));
+    : (findRepoRoot(fallback) ?? path.resolve(fallback));
   try {
     return realpathSync.native(root);
   } catch {

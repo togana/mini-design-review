@@ -10,6 +10,8 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "verbatimModuleSyntax": true,
+    // next の同梱する型定義（@vercel/og、sharp）が単体では検査を通らないため
+    "skipLibCheck": true,
     "erasableSyntaxOnly": true
   }
 }

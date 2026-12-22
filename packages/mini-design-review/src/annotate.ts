@@ -1,5 +1,5 @@
 import MagicString, { type SourceMap } from "magic-string";
-import { parseSync } from "vite";
+import { parseSync } from "oxc-parser";
 import { SOURCE_ATTR } from "./source-attr.js";
 
 export { SOURCE_ATTR };
@@ -33,8 +33,7 @@ interface JSXElementNode {
 
 /**
  * Adds the source attribute to every intrinsic (lowercase) JSX element.
- * Pure: no file system, and Vite only for its parser. Returns null when nothing
- * changed.
+ * Pure: no file system, and no bundler. Returns null when nothing changed.
  */
 export function annotateJsx(
   source: string,

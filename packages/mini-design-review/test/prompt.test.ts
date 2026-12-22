@@ -100,6 +100,17 @@ describe("buildPrompt()", () => {
     expect(text("x\n## 9. <x>")).toContain('- note: file was "x\\n## 9. <x>"');
   });
 
+  test("lists the positions around the element, quoting what is not one", () => {
+    const text = (inside: unknown) =>
+      buildPrompt([thread({ anchor: { ...thread().anchor, inside } })]);
+    expect(text(["src/a.tsx:3:5", "src/b.tsx:9:1"])).toContain(
+      "- file: src/routes/about.tsx:11:7\n- inside: src/a.tsx:3:5, src/b.tsx:9:1\n",
+    );
+    expect(text(["x\n## 9. <x>"])).toContain('- inside: "x\\n## 9. <x>"\n');
+    for (const none of [[], undefined, "src/a.tsx:3:5"])
+      expect(text(none)).not.toContain("- inside:");
+  });
+
   test("quotes page text on one line and keeps a thread's replies in order", () => {
     const text = buildPrompt([
       thread({

@@ -40,6 +40,7 @@ describe("the sample prompt on the reference page", () => {
         sourceDepth: 0,
         sourceTag: "h3",
         sourceIndex: 0,
+        inside: ["examples/shared/src/guide.tsx:62:9"],
         selector,
         tag: "h3",
         id: null,

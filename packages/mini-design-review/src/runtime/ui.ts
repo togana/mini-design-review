@@ -13,6 +13,7 @@ import { type Guard, guardEvents, isByUser } from "./guard.js";
 import { icons } from "./icons.js";
 import { type Place, keepInPlace } from "./place.js";
 import { buildPrompt, itemId } from "./prompt.js";
+import { readReport, type Verdict } from "./report.js";
 import { t } from "./text.js";
 import { CSS_TEXT, NARROW } from "./styles.js";
 import { SOURCE_ATTR } from "../source-attr.js";
@@ -51,6 +52,17 @@ interface State {
   confirmDelete: boolean;
   confirmClear: boolean;
   scrollToEnd: boolean;
+  /** Open over the inbox while a report is being pasted. */
+  report: Report | null;
+}
+
+interface Report {
+  textarea: HTMLTextAreaElement;
+  /** What the user set by hand, by thread id. */
+  picked: Map<string, boolean>;
+  notes: HTMLElement;
+  list: HTMLElement;
+  submit: HTMLButtonElement;
 }
 
 interface Elements {
@@ -61,6 +73,7 @@ interface Elements {
   pins: HTMLElement;
   popover: HTMLElement;
   inbox: HTMLElement;
+  report: HTMLElement;
   dock: HTMLElement;
   toast: HTMLElement;
 }
@@ -126,6 +139,7 @@ export function createApp({
     confirmDelete: false,
     confirmClear: false,
     scrollToEnd: false,
+    report: null,
   };
   const el = {} as Elements;
   const pins = new Map<string | null, Pin>();
@@ -430,6 +444,7 @@ export function createApp({
   function toggleInbox() {
     state.inbox = !state.inbox;
     state.confirmClear = false;
+    closeReport();
     renderDock();
     renderInbox();
     placePopover();
@@ -562,7 +577,7 @@ export function createApp({
     );
 
   function updateInbox() {
-    if (!state.inbox || fitsOnPage() === inboxFits) return;
+    if (!state.inbox || state.report || fitsOnPage() === inboxFits) return;
     const top = el.inbox.querySelector(".list")?.scrollTop ?? 0;
     renderInbox();
     el.inbox.querySelector(".list")?.scrollTo(0, top);
@@ -591,7 +606,7 @@ export function createApp({
     if (!card) return;
     const width = card.offsetWidth;
     const height = card.offsetHeight;
-    const panel = el.inbox.firstElementChild;
+    const panel = el.report.firstElementChild ?? el.inbox.firstElementChild;
     const vw = panel
       ? Math.max(width + 16, panel.getBoundingClientRect().left)
       : document.documentElement.clientWidth;
@@ -878,7 +893,7 @@ export function createApp({
   }
 
   function renderInbox() {
-    if (!state.inbox) return el.inbox.replaceChildren();
+    if (!state.inbox || state.report) return el.inbox.replaceChildren();
     inboxFits = fitsOnPage();
     const all = scopeThreads();
     const open = all.filter((x) => !x.resolvedAt);
@@ -987,11 +1002,173 @@ export function createApp({
               { class: "btn primary", type: "button", onclick: copyPrompt },
               `${t.copyPrompt} (${open.length})`,
             ),
+          ),
+          h(
+            "div",
+            { class: "foot-row" },
+            h(
+              "button",
+              { class: "btn", type: "button", onclick: openReport },
+              t.report,
+            ),
+            h("span", { class: "spacer" }),
             done.length ? clear : null,
           ),
         ),
       ),
     );
+  }
+
+  function openReport() {
+    const textarea = h("textarea", {
+      placeholder: t.reportPlaceholder,
+      "aria-label": t.reportPlaceholder,
+    });
+    const report: Report = {
+      textarea,
+      picked: new Map(),
+      notes: h("div", { role: "status" }),
+      list: h("div", { class: "list" }),
+      submit: h("button", {
+        class: "btn primary",
+        type: "button",
+        onclick: resolveReported,
+      }),
+    };
+    textarea.addEventListener("input", () => {
+      report.picked.clear();
+      renderReport();
+    });
+    state.report = report;
+    renderInbox();
+    el.report.replaceChildren(
+      h(
+        "div",
+        { class: "inbox", role: "dialog", "aria-label": t.reportTitle },
+        h(
+          "div",
+          { class: "inbox-head" },
+          h("span", { class: "inbox-title" }, t.reportTitle),
+          h("span", { class: "spacer" }),
+          iconBtn("close", t.close, backToInbox),
+        ),
+        h("div", { class: "report-in" }, textarea, report.notes),
+        report.list,
+        h(
+          "div",
+          { class: "inbox-foot" },
+          h("div", { class: "foot-row" }, report.submit),
+        ),
+      ),
+    );
+    renderReport();
+    textarea.focus({ preventScroll: true });
+  }
+
+  function closeReport() {
+    if (!state.report) return;
+    state.report = null;
+    el.report.replaceChildren();
+    guard?.returnFocus();
+  }
+
+  function backToInbox() {
+    closeReport();
+    renderInbox();
+    placePopover();
+  }
+
+  /** The open threads the pasted text names, on any page, and what it says of them. */
+  function reported(report: Report) {
+    const verdicts = readReport(report.textarea.value);
+    const named = state.threads.filter((x) => verdicts.has(itemId(x)));
+    const rank: Verdict[] = ["fixed", "unknown", "left"];
+    const open = named
+      .filter((x) => !x.resolvedAt)
+      .map((thread) => {
+        const verdict = verdicts.get(itemId(thread))!;
+        const picked = report.picked.get(thread.id) ?? verdict === "fixed";
+        return { thread, verdict, picked };
+      })
+      .sort((a, b) => rank.indexOf(a.verdict) - rank.indexOf(b.verdict));
+    return {
+      open,
+      done: named.length - open.length,
+      missing: verdicts.size - named.length,
+    };
+  }
+
+  // Only what follows from the text is drawn again: the field keeps the text,
+  // the focus and the selection when the page or the comments change.
+  function renderReport() {
+    const { report } = state;
+    if (!report) return;
+    const { open, done, missing } = reported(report);
+    const text = report.textarea.value.trim();
+    const notes = !text
+      ? [t.reportHint]
+      : [
+          !open.length && !done && !missing ? t.reportNoIds : "",
+          done ? t.reportDone(done) : "",
+          missing ? t.reportMissing(missing) : "",
+          missing && !open.length && !done ? t.reportWrongPlace : "",
+        ].filter(Boolean);
+    report.notes.replaceChildren(...notes.map((x) => h("p", null, x)));
+
+    const focused = root?.activeElement?.getAttribute("data-id");
+    const top = report.list.scrollTop;
+    // Not a checkbox: guard.ts hands on a copy of each click, and a checkbox
+    // changes on the copy and on the original.
+    const rows = open.map(({ thread, verdict, picked }) =>
+      h(
+        "button",
+        {
+          class: "item check",
+          type: "button",
+          role: "checkbox",
+          "aria-checked": String(picked),
+          "data-id": thread.id,
+          onclick: () => {
+            report.picked.set(thread.id, !picked);
+            renderReport();
+          },
+        },
+        h("span", { class: "box", icon: "check" }),
+        h("span", { class: "snippet" }, thread.comments[0]?.text ?? ""),
+        h(
+          "span",
+          { class: "sub" },
+          h(
+            "span",
+            { class: verdict === "fixed" ? "" : "warn" },
+            t.verdicts[verdict],
+          ),
+          h("span", null, normPath(thread.path)),
+          h("span", { class: "mono" }, itemId(thread)),
+        ),
+      ),
+    );
+    report.list.replaceChildren(...rows);
+    report.list.scrollTop = top;
+    rows
+      .find((x) => focused && x.dataset.id === focused)
+      ?.focus({ preventScroll: true });
+    const count = open.filter((x) => x.picked).length;
+    report.submit.textContent = t.reportResolve(count);
+    report.submit.disabled = !count;
+  }
+
+  function resolveReported() {
+    if (!state.report) return;
+    const picked = reported(state.report).open.filter((x) => x.picked);
+    if (!picked.length) return;
+    for (const { thread } of picked) {
+      thread.resolvedAt = Date.now();
+      if (state.openId === thread.id) state.openId = null;
+    }
+    closeReport();
+    commit();
+    toast(t.reportResolved(picked.length));
   }
 
   function inboxItem(thread: ReviewThread) {
@@ -1104,6 +1281,10 @@ export function createApp({
       setMode("idle");
       return true;
     }
+    if (state.report) {
+      backToInbox();
+      return true;
+    }
     if (state.inbox) {
       toggleInbox();
       return true;
@@ -1174,6 +1355,7 @@ export function createApp({
     renderPins();
     renderPopover();
     renderInbox();
+    renderReport();
   }
 
   function listen<K extends keyof WindowEventMap>(
@@ -1228,6 +1410,7 @@ export function createApp({
     el.pins = h("div", { class: "pins" });
     el.popover = h("div");
     el.inbox = h("div");
+    el.report = h("div");
     el.dock = h("div", { class: "dock" });
     el.toast = h("div", { class: "toast", role: "status", hidden: true });
     el.layer = h(
@@ -1238,6 +1421,7 @@ export function createApp({
       el.pins,
       el.popover,
       el.inbox,
+      el.report,
       el.dock,
       el.toast,
     );
@@ -1341,6 +1525,7 @@ export function createApp({
           renderDock();
           renderPins();
           renderInbox();
+          renderReport();
         } else render();
       }),
     );

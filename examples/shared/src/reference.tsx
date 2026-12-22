@@ -12,6 +12,7 @@ const sample = (
 
 - id: mdr-mjq2k0x7a1b2c3
 - file: examples/shared/src/card.tsx:4:7
+- inside: examples/shared/src/guide.tsx:62:9
 - url: ${url}
 - selector: ${JSON.stringify(selector)}
 - text: "コンポーネントの中"
@@ -80,7 +81,9 @@ export function Reference({
             <th scope="row">
               <kbd>Esc</kbd>
             </th>
-            <td>開いているコメント、コメントモード、一覧の順に閉じる</td>
+            <td>
+              開いているコメント、コメントモード、報告を貼る画面、一覧の順に閉じる
+            </td>
           </tr>
         </tbody>
       </table>
@@ -92,9 +95,11 @@ export function Reference({
       <pre className="sample">{sample(url, selector)}</pre>
       <p className="note">
         <code>id</code>{" "}
-        はコメントごとの名前で、エージェントとのやりとりで項目を指すのに使います。
+        はコメントごとの名前で、エージェントとのやりとりで項目を指すのに使います。一覧の「報告を貼る」も、この名前でコメントを探します。
         <code>file</code>{" "}
         はビルドのときに付けたソースの位置で、リポジトリのルートからのパスです。
+        <code>inside</code>{" "}
+        はその外側の要素の位置で、共通の部品をどこで使っているかが分かります。
         <code>selector</code> や <code>text</code>{" "}
         はページから読み取った参考情報です。
         <code>viewport</code>{" "}

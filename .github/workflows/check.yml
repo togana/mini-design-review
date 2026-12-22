@@ -1,5 +1,5 @@
 # PR と main への push で、書式・型・テストを手元と同じ mise のタスクで確かめる。
-# 両方の例のビルドは、テスト（build.test.ts）の中で通している。
+# すべての例のビルドは、テスト（build.test.ts）の中で通している。
 name: check
 
 on:

@@ -6,3 +6,5 @@ dist
 .tanstack
 .output
 *.tgz
+.next
+next-env.d.ts

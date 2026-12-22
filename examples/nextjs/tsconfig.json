@@ -1,0 +1,28 @@
+{
+  // next build が足したがる値をそのまま書いてある。食い違うと next build がこの
+  // ファイルを書き換えるため。incremental は tsbuildinfo を作らせないために false
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"],
+  "compilerOptions": {
+    "strict": true,
+    "esModuleInterop": true,
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "allowJs": true,
+    "forceConsistentCasingInFileNames": true,
+    "incremental": false,
+    "noEmit": true,
+    "plugins": [{ "name": "next" }]
+  }
+}

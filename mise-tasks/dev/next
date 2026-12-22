@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Next.js の例を起動する（http://localhost:3001）"
+#MISE dir="{{config_root}}/examples/nextjs"
+#MISE raw=true
+set -euo pipefail
+
+# 例はパッケージの dist を読む。パッケージを直しながら見るときは、別のターミナルで
+# pnpm --filter mini-design-review run dev を動かしておく
+pnpm --filter mini-design-review run build
+exec pnpm run dev --port 3001 "$@"

@@ -3,6 +3,8 @@ const CURSOR = encodeURIComponent(
 );
 
 export const NARROW = "(max-width: 640px)";
+/** Nothing to hover with, and a finger to hit things with. */
+export const TOUCH = "(hover: none), (pointer: coarse)";
 
 export const CSS_TEXT = `
 :host {
@@ -157,5 +159,14 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
   .snippet { -webkit-line-clamp: 3; }
   .sub, .page-head { font-size: 13px; }
   .foot-row .btn.primary { padding: 11px 10px; font-size: 15px; }
+}
+@media ${TOUCH} {
+  .actions { opacity: 1; }
+  .icon-btn, .send { width: 36px; height: 36px; }
+  .confirm { width: auto; }
+  .text-btn { padding: 7px 10px; font-size: 13px; }
+  .btn { padding: 8px 12px; }
+  /* Under 16px, iOS zooms the page in when a field takes the focus. */
+  .layer textarea, .layer input[type="text"] { font-size: 16px; }
 }
 `;

@@ -5,6 +5,7 @@ export const t = {
   hidePins: "ピンを隠す",
   showPins: "ピンを表示",
   hint: "要素をクリックしてコメント · Esc で終了",
+  hintTouch: "要素をタップしてコメント",
   placeholder: "コメントを追加…",
   replyPlaceholder: "返信…",
   post: "コメント",

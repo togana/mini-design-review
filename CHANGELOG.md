@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.2.2](https://github.com/togana/mini-design-review/compare/v0.2.1...v0.2.2) - 2026-12-22
+
+- docs: パッケージの README を利用方法だけに絞る by @togana in https://github.com/togana/mini-design-review/pull/15
+
 ## [v0.2.1](https://github.com/togana/mini-design-review/compare/v0.2.0...v0.2.1) - 2026-12-22
 
 - chore: Dependabot の npm の待ち時間を 24 時間にする by @togana in https://github.com/togana/mini-design-review/pull/12

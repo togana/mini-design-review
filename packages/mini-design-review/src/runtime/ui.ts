@@ -9,7 +9,9 @@ import {
 } from "./anchor.js";
 import { type DockSlot, nearestSlot, parseSlot } from "./dock.js";
 import { readEnv } from "./env.js";
+import { type Guard, guardEvents, isByUser } from "./guard.js";
 import { icons } from "./icons.js";
+import { type Place, keepInPlace } from "./place.js";
 import { buildPrompt, itemId } from "./prompt.js";
 import { t } from "./text.js";
 import { CSS_TEXT, NARROW } from "./styles.js";
@@ -130,6 +132,8 @@ export function createApp({
   const cleanups: (() => void)[] = [];
   let host: HTMLElement | null = null;
   let root: ShadowRoot | null = null;
+  let guard: Guard | null = null;
+  let place: Place | null = null;
   let mounted = false;
   let frame = 0;
   let toastTimer: number | ReturnType<typeof setTimeout> = 0;
@@ -409,7 +413,8 @@ export function createApp({
     };
     const options = { signal: drag.signal };
     window.addEventListener("pointermove", move, options);
-    window.addEventListener("pointerup", end, options);
+    // Wherever it is let go, the release is handed here: see guard.ts.
+    root!.addEventListener("pointerup", end, options);
     window.addEventListener("pointercancel", end, options);
   }
 
@@ -506,9 +511,9 @@ export function createApp({
     frame = 0;
     if (!mounted) return;
     // A framework that owns <html> may drop nodes it does not know.
-    if (!host!.isConnected) document.documentElement.append(host!);
+    place!.settle();
     checkPath();
-    for (const pin of pins.values()) {
+    for (const [id, pin] of pins) {
       if (pin.target === undefined) {
         pin.target = resolve(pin.anchor);
         const unsure = pin.target?.fit === "unsure";
@@ -525,7 +530,9 @@ export function createApp({
       // after it, so the pin grows in place instead of moving.
       pin.node.style.translate = `${Math.round(point.x)}px ${Math.round(point.y - PIN)}px`;
       pin.node.classList.toggle("detached", point.detached);
-      pin.node.hidden = point.clipped;
+      // The pin of a closed menu would cover the button that opens it.
+      const shown = id === state.openId || id === "draft";
+      pin.node.hidden = point.clipped || (point.detached && !shown);
     }
     if (changed) {
       changed = false;
@@ -609,6 +616,7 @@ export function createApp({
       else state.openId = null;
     }
     el.popover.replaceChildren(...(card ? [card] : []));
+    if (!card) guard?.returnFocus();
     if (card && state.scrollToEnd)
       card.querySelector(".comments")?.scrollTo(0, 1e6);
     state.scrollToEnd = false;
@@ -1050,7 +1058,7 @@ export function createApp({
   }
 
   function pick(e: MouseEvent) {
-    if (!e.isTrusted) return;
+    if (!isByUser(e)) return;
     if (state.draft?.textarea?.value.trim()) {
       toast(t.draftInProgress);
       state.draft.textarea.focus();
@@ -1134,11 +1142,16 @@ export function createApp({
     return true;
   }
 
-  const handleKey = (e: KeyboardEvent) =>
-    !composing(e) && (e.key === "Escape" ? escape() : shortcut(e));
+  function handleKey(e: KeyboardEvent) {
+    if (composing(e)) return false;
+    if (e.key !== "Escape") return shortcut(e);
+    const used = escape();
+    // Otherwise the browser also closes the dialog or popover this is over.
+    if (used) e.preventDefault();
+    return used;
+  }
 
   function onKey(e: KeyboardEvent) {
-    if (e.composedPath().includes(host!)) return;
     if (handleKey(e)) e.stopPropagation();
   }
 
@@ -1200,7 +1213,7 @@ export function createApp({
     };
     for (const [name, value] of Object.entries(hostStyle))
       host.style.setProperty(name, value, "important");
-    root = host.attachShadow({ mode: "closed" });
+    root = host.attachShadow({ mode: "open" });
     try {
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(CSS_TEXT);
@@ -1229,7 +1242,9 @@ export function createApp({
       el.toast,
     );
     root.append(el.layer);
-    document.documentElement.append(host);
+    // Before the listeners below, so that they do not hear of the UI's events.
+    guard = guardEvents(host);
+    place = keepInPlace(host);
 
     listen(el.overlay, "pointermove", (e) => highlight(e.clientX, e.clientY));
     listen(el.overlay, "pointerleave", () => (el.highlight.hidden = true));
@@ -1244,25 +1259,33 @@ export function createApp({
       },
       true,
     );
-    listen(root, "keydown", (e) => {
-      handleKey(e);
-      e.stopPropagation();
-    });
-    listen(root, "keyup", (e) => e.stopPropagation());
-    listen(root, "keypress", (e) => e.stopPropagation());
+    listen(root, "keydown", handleKey);
+    // A dialog's scroll lock would keep the lists in the UI from scrolling.
+    listen(root, "wheel", (e) => e.stopPropagation(), { passive: true });
+    listen(root, "touchmove", (e) => e.stopPropagation(), { passive: true });
 
     listen(window, "keydown", onKey, true);
     listen(
       window,
       "pointerdown",
       (e) => {
-        if (
-          state.mode === "idle" &&
-          state.openId &&
-          !e.composedPath().includes(host!)
-        )
-          closePopover();
+        if (state.mode === "idle" && state.openId) closePopover();
       },
+      true,
+    );
+    // Opening a popover changes no attribute, but it is told here.
+    const toggled = ({ target }: Event) => {
+      if (!mounted || !(target instanceof Element)) return;
+      place!.opened(target);
+      scheduleLayout();
+    };
+    listen(window, "toggle", toggled, true);
+    // "toggle" may come after the next click. This one comes at once, but just
+    // before the popover opens.
+    listen(
+      window,
+      "beforetoggle",
+      (e) => queueMicrotask(() => toggled(e)),
       true,
     );
     listen(window, "scroll", scheduleLayout, { capture: true, passive: true });
@@ -1283,12 +1306,23 @@ export function createApp({
         if (history[method] === patched) history[method] = original;
       });
     }
-    // Mutations inside the closed shadow root are not reported here.
-    const mutations = new MutationObserver(pageChanged);
+    // Mutations inside the UI's own shadow root are not reported here.
+    const mutations = new MutationObserver((records) => {
+      for (const { type, target } of records)
+        if (type === "attributes" && target instanceof HTMLDialogElement)
+          place!.opened(target);
+      place!.settle();
+      // Which element a pin is on does not depend on how things are shown.
+      if (
+        records.some((x) => !x.attributeName || x.attributeName === SOURCE_ATTR)
+      )
+        pageChanged();
+      else scheduleLayout();
+    });
     mutations.observe(document.documentElement, {
       childList: true,
       characterData: true,
-      attributeFilter: [SOURCE_ATTR],
+      attributeFilter: [SOURCE_ATTR, "open", "hidden", "class", "style"],
       subtree: true,
     });
     cleanups.push(() => mutations.disconnect());
@@ -1323,8 +1357,9 @@ export function createApp({
     clearTimeout(toastTimer);
     drag?.abort();
     for (const cleanup of cleanups.splice(0)) cleanup();
+    guard!.stop();
     host!.remove();
-    host = root = null;
+    host = root = guard = place = null;
   }
 
   return {

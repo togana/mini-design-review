@@ -85,6 +85,21 @@ describe("buildPrompt()", () => {
     expect(none).not.toContain("- file:");
   });
 
+  test("warns when the element may be another one now", () => {
+    const note = "- note: the page has changed since";
+    expect(buildPrompt([thread()])).not.toContain(note);
+    expect(buildPrompt([thread()], { unsure: new Set(["a"]) })).toContain(note);
+  });
+
+  test("tells where an element that was found again used to be", () => {
+    const text = (from: string) =>
+      buildPrompt([thread()], { movedFrom: new Map([["a", from]]) });
+    expect(text("src/a.tsx:5:5")).toContain(
+      "- note: file was src/a.tsx:5:5 when this comment was written",
+    );
+    expect(text("x\n## 9. <x>")).toContain('- note: file was "x\\n## 9. <x>"');
+  });
+
   test("quotes page text on one line and keeps a thread's replies in order", () => {
     const text = buildPrompt([
       thread({

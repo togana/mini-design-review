@@ -3,7 +3,10 @@ import type { ReviewAnchor } from "./types.js";
 
 export interface Target {
   el: Element;
+  /** False when only the annotated ancestor was found, not the element itself. */
   exact: boolean;
+  /** "moved": found away from the saved position. "unsure": at the saved position, but it may be another element. */
+  fit: "same" | "moved" | "unsure";
 }
 
 export interface PinPoint {
@@ -61,33 +64,45 @@ export function selectorOf(el: Element): string {
   return parts.join(" > ");
 }
 
+const elementsAt = (loc: string) =>
+  document.querySelectorAll(`[${SOURCE_ATTR}="${cssString(loc)}"]`);
+
+const indexAt = (source: { loc: string; el: Element }) =>
+  Math.max(0, [...elementsAt(source.loc)].indexOf(source.el));
+
+function sourceOf(
+  el: Element,
+): Pick<ReviewAnchor, "source" | "sourceDepth" | "sourceTag" | "sourceIndex"> {
+  const source = findSource(el);
+  return {
+    source: source?.loc ?? null,
+    sourceDepth: source?.depth ?? 0,
+    sourceTag: source?.el.localName ?? null,
+    sourceIndex: source ? indexAt(source) : 0,
+  };
+}
+
+const textOf = (el: Element) =>
+  (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 120);
+
+const labelOf = (el: Element) =>
+  el.getAttribute("aria-label") ||
+  el.getAttribute("title") ||
+  el.getAttribute("alt");
+
 export function describe(
   el: Element,
   point: { x: number; y: number },
 ): ReviewAnchor {
   const rect = el.getBoundingClientRect();
-  const source = findSource(el);
-  let sourceIndex = 0;
-  if (source) {
-    const same = document.querySelectorAll(
-      `[${SOURCE_ATTR}="${cssString(source.loc)}"]`,
-    );
-    sourceIndex = Math.max(0, [...same].indexOf(source.el));
-  }
   return {
-    source: source?.loc ?? null,
-    sourceDepth: source?.depth ?? 0,
-    sourceTag: source?.el.localName ?? null,
-    sourceIndex,
+    ...sourceOf(el),
     selector: selectorOf(el),
     tag: el.localName,
     id: el.id || null,
-    text: (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 120),
+    text: textOf(el),
     role: el.getAttribute("role"),
-    label:
-      el.getAttribute("aria-label") ||
-      el.getAttribute("title") ||
-      el.getAttribute("alt"),
+    label: labelOf(el),
     offset: {
       x: clamp01((point.x - rect.left) / rect.width),
       y: clamp01((point.y - rect.top) / rect.height),
@@ -100,32 +115,92 @@ export function describe(
   };
 }
 
-export function resolve(anchor: ReviewAnchor): Target | null {
-  const bySource = () => {
-    if (!anchor.source) return null;
-    const all = document.querySelectorAll(
-      `[${SOURCE_ATTR}="${cssString(anchor.source)}"]`,
-    );
-    return all[anchor.sourceIndex ?? 0] ?? all[0] ?? null;
-  };
-  const bySelector = () => {
-    try {
-      const el = anchor.selector
-        ? document.querySelector(anchor.selector)
-        : null;
-      return el && el.localName === anchor.tag ? el : null;
-    } catch {
-      return null;
-    }
-  };
-  if (anchor.source && !anchor.sourceDepth) {
-    const el = bySource() ?? bySelector();
-    return el ? { el, exact: true } : null;
+/** Whether the element is the one the comment was written on. Null when nothing was saved that could tell. */
+function isSame(anchor: ReviewAnchor, el: Element): boolean | null {
+  if (anchor.id && stableId(anchor.id) && el.id !== anchor.id) return false;
+  if (anchor.text) return textOf(el) === anchor.text;
+  if (anchor.label) return labelOf(el) === anchor.label;
+  return anchor.id && stableId(anchor.id) ? true : null;
+}
+
+const fileOf = (loc: string) => loc.replace(/:\d+:\d+$/, "");
+
+/**
+ * Looks for the element elsewhere in its source file. Elements drawn from one
+ * line look alike, so a match counts only when all matches come from one line.
+ */
+function findMoved(anchor: ReviewAnchor): Element | null {
+  if (!anchor.source) return null;
+  const file = fileOf(anchor.source);
+  const found: { el: Element; loc: string; index: number }[] = [];
+  for (const el of document.querySelectorAll(CSS.escape(anchor.tag))) {
+    const source = findSource(el);
+    if (
+      source &&
+      source.depth === (anchor.sourceDepth ?? 0) &&
+      fileOf(source.loc) === file &&
+      isSame(anchor, el)
+    )
+      found.push({ el, loc: source.loc, index: indexAt(source) });
   }
-  const el = bySelector();
-  if (el) return { el, exact: true };
-  const owner = bySource();
-  return owner ? { el: owner, exact: false } : null;
+  const here = found.filter((x) => x.loc === anchor.source);
+  const matches = here.length ? here : found;
+  if (matches.some((x) => x.loc !== matches[0].loc)) return null;
+  const match =
+    matches.length === 1
+      ? matches[0]
+      : matches.find((x) => x.index === (anchor.sourceIndex ?? 0));
+  return match?.el ?? null;
+}
+
+/**
+ * Finds the element a comment was written on. The source may have changed
+ * since, and then both the saved position and the saved selector can lead to
+ * another element, so what they lead to is checked against the saved text.
+ */
+export function resolve(anchor: ReviewAnchor): Target | null {
+  const atSource = anchor.source ? elementsAt(anchor.source) : [];
+  let bySelector: Element | null = null;
+  try {
+    const el = anchor.selector ? document.querySelector(anchor.selector) : null;
+    if (el?.localName === anchor.tag) bySelector = el;
+  } catch {}
+
+  const annotated = !!anchor.source && !anchor.sourceDepth;
+  const saved = annotated
+    ? (atSource[anchor.sourceIndex ?? 0] ?? null)
+    : bySelector;
+  const same = saved ? isSame(anchor, saved) : false;
+  if (
+    saved?.localName === anchor.tag &&
+    (same !== false || anchor.tag === "body")
+  )
+    return { el: saved, exact: true, fit: "same" };
+  const moved =
+    findMoved(anchor) ??
+    (bySelector && isSame(anchor, bySelector) ? bySelector : null);
+  if (moved) return { el: moved, exact: true, fit: "moved" };
+  // Only the tag was changed. Looked at after findMoved(), as an element that
+  // was given a wrapper leaves the wrapper at its old position.
+  if (saved && same) return { el: saved, exact: true, fit: "same" };
+
+  const el = saved ?? (annotated ? (atSource[0] ?? bySelector) : null);
+  if (el) return { el, exact: true, fit: "unsure" };
+  const owner = atSource[anchor.sourceIndex ?? 0] ?? atSource[0];
+  return owner ? { el: owner, exact: false, fit: "unsure" } : null;
+}
+
+/** The anchor with the element's position in the source as it is now. The saved one is left as it was. */
+export function refresh(
+  anchor: ReviewAnchor,
+  target: Target | null,
+): ReviewAnchor {
+  if (!target || target.fit === "unsure") return anchor;
+  return {
+    ...anchor,
+    ...sourceOf(target.el),
+    selector: selectorOf(target.el),
+  };
 }
 
 function isClipped(el: Element, x: number, y: number): boolean {

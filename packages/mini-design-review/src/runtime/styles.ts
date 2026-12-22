@@ -7,13 +7,13 @@ export const NARROW = "(max-width: 640px)";
 export const CSS_TEXT = `
 :host {
   --bg: #fff; --fg: #171717; --muted: #6b7280; --line: rgba(0,0,0,.1); --hover: rgba(0,0,0,.06);
-  --field: #f5f5f5; --accent: #2563eb; --accent-fg: #fff; --danger: #dc2626; --ok: #16a34a;
+  --field: #f5f5f5; --accent: #2563eb; --accent-fg: #fff; --danger: #dc2626; --warn: #b45309; --ok: #16a34a;
   --shadow: 0 0 0 1px rgba(0,0,0,.08), 0 8px 30px rgba(0,0,0,.16);
 }
 @media (prefers-color-scheme: dark) {
   :host {
     --bg: #1c1c1e; --fg: #ededed; --muted: #a1a1aa; --line: rgba(255,255,255,.14); --hover: rgba(255,255,255,.09);
-    --field: #2a2a2d; --accent: #3b82f6; --danger: #f87171; --ok: #4ade80;
+    --field: #2a2a2d; --accent: #3b82f6; --danger: #f87171; --warn: #fbbf24; --ok: #4ade80;
     --shadow: 0 0 0 1px rgba(255,255,255,.12), 0 8px 30px rgba(0,0,0,.5);
   }
 }
@@ -35,6 +35,8 @@ svg { display: block; }
 .pin.active { box-shadow: 0 0 0 3px rgba(37,99,235,.35), 0 2px 8px rgba(0,0,0,.3); }
 .pin.resolved { background: var(--ok); }
 .pin.detached { background: #737373; border-style: dashed; }
+.pin.unsure { background: #b45309; border-style: dashed; }
+.pin.unsure::after { content: "?"; position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #b45309; font-size: 11px; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 .pin.draft { background: #171717; }
 .pin svg { width: 14px; height: 14px; stroke-width: 2.5; }
 
@@ -53,6 +55,9 @@ button.chip:hover { color: var(--fg); }
 .text-btn:hover { background: var(--hover); color: var(--fg); }
 .text-btn.danger, .icon-btn.danger { color: var(--danger); }
 .confirm { width: auto; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+
+.notice { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.notice.unsure { color: var(--warn); }
 
 .comments { overflow-y: auto; padding: 4px 0; }
 .comment { padding: 8px 12px; }

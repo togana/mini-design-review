@@ -1,6 +1,10 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Guide, Reference } from "example-shared";
 
+// デモはサイトの下の階層（/mini-design-review/）に置くので、パスはビルドの base から作る
+const HOME = import.meta.env.BASE_URL;
+const REFERENCE = `${HOME}reference`;
+
 function usePath() {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {
@@ -34,13 +38,13 @@ export function App() {
     <>
       <header className="header">
         <strong>mini-design-review</strong>
-        {link("/", "使い方")}
-        {link("/reference", "早見表")}
+        {link(HOME, "使い方")}
+        {link(REFERENCE, "早見表")}
         <span className="badge">Vite SPA</span>
       </header>
-      {path === "/reference" ? (
+      {path === REFERENCE ? (
         <Reference
-          url="http://localhost:5173/"
+          url={location.origin + HOME}
           selector="body > div > main > section > div:nth-of-type(1) > article:nth-of-type(1) > h3"
         />
       ) : (

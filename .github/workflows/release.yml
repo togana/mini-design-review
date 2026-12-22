@@ -3,6 +3,7 @@
 #   1. main に push すると、tagpr が次のリリースの PR を作る（作ってあれば更新する）。
 #   2. その PR をマージすると、tagpr がタグを打ち、GitHub のリリースを作る。
 #   3. 続けて、そのタグの中身をテストして npm に公開する。
+#   4. npm に公開できたら、同じタグのデモを GitHub Pages に公開する。
 #
 # npm のトークンは置かない。npm の Trusted Publishing が、このファイル名（release.yml）の workflow から
 # の公開だけを認める。ファイル名を変えるときは、npm 側の登録も作り直す。
@@ -95,3 +96,47 @@ jobs:
       # タグを checkout していてブランチがないので、pnpm のブランチの検査は外す
       - name: npm に公開する
         run: pnpm --filter @togana/mini-design-review publish --no-git-checks
+
+  # デモ（Vite SPA の例）を https://togana.github.io/mini-design-review/ に出す。
+  # 依存のスクリプトが動くジョブに id-token を渡すと、この workflow を信頼している npm に公開できて
+  # しまうので、ビルドと公開のジョブを分ける。
+  # 手動の実行では tagpr が飛ばされ、if を書かないとこの 2 つも飛ばされる。
+  build-demo:
+    needs: [tagpr, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ needs.tagpr.outputs.tag || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: mise run build-pages
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: examples/vite-spa/dist
+
+  deploy-demo:
+    needs: build-demo
+    if: ${{ !cancelled() && needs.build-demo.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write # deploy-pages が、どの workflow からの公開かを示すのに要る
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.3.0](https://github.com/togana/mini-design-review/compare/v0.2.2...v0.3.0) - 2026-12-22
+
+- test: 3 つの例をブラウザで操作するテストを追加 by @togana in https://github.com/togana/mini-design-review/pull/17
+- fix: ソースを直した後にピンが別の要素に付くのを直す by @togana in https://github.com/togana/mini-design-review/pull/20
+- chore: mini-task の使い方とフックを追加 by @togana in https://github.com/togana/mini-design-review/pull/19
+- feat: 開いたメニューやモーダルの中にコメントできるようにする by @togana in https://github.com/togana/mini-design-review/pull/21
+- feat: 報告を貼って解決済みにする画面と、共通部品を使っている側の位置を足す by @togana in https://github.com/togana/mini-design-review/pull/22
+- fix: 一覧から、クエリ文字列の違うページのコメントへ移れるようにする by @togana in https://github.com/togana/mini-design-review/pull/23
+- Firefox でキーを押すたびにエラーが出るのを直し、Firefox と WebKit でもテストする by @togana in https://github.com/togana/mini-design-review/pull/24
+
 ## [v0.2.2](https://github.com/togana/mini-design-review/compare/v0.2.1...v0.2.2) - 2026-12-22
 
 - docs: パッケージの README を利用方法だけに絞る by @togana in https://github.com/togana/mini-design-review/pull/15

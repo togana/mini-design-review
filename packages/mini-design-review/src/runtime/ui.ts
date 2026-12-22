@@ -180,6 +180,18 @@ export function createApp({
   const targetOf = (thread: ReviewThread) =>
     normPath(thread.path) === state.path ? resolve(thread.anchor) : null;
 
+  /**
+   * The query the thread was written on, if that is not this one and its
+   * element is not here: tabs and filters often live there. A query alone does
+   * not make another page, or comments would be lost with every `?utm_source`.
+   */
+  function otherQuery(thread: ReviewThread, target: Target | null) {
+    const { search } = thread;
+    if (search === undefined || search === location.search) return null;
+    if (normPath(thread.path) !== state.path) return null;
+    return !target || target.fit === "unsure" ? search : null;
+  }
+
   function commit() {
     store.save(state.threads);
     render();
@@ -572,7 +584,11 @@ export function createApp({
     JSON.stringify(
       pageThreads().map((thread) => {
         const target = targetOf(thread);
-        return [target?.fit, refresh(thread.anchor, target).source];
+        return [
+          target?.fit,
+          refresh(thread.anchor, target).source,
+          otherQuery(thread, target),
+        ];
       }),
     );
 
@@ -844,7 +860,10 @@ export function createApp({
   }
 
   function openThread(thread: ReviewThread) {
-    if (normPath(thread.path) !== state.path) {
+    const elsewhere =
+      normPath(thread.path) !== state.path ||
+      otherQuery(thread, targetOf(thread)) !== null;
+    if (elsewhere) {
       try {
         sessionStorage.setItem(
           FOCUS_KEY,
@@ -854,6 +873,10 @@ export function createApp({
       location.assign(thread.path + (thread.search ?? ""));
       return;
     }
+    revealThread(thread);
+  }
+
+  function revealThread(thread: ReviewThread) {
     showThread(thread.id);
     const target = resolve(thread.anchor);
     const rect = target?.el.getBoundingClientRect();
@@ -889,7 +912,13 @@ export function createApp({
     try {
       sessionStorage.removeItem(FOCUS_KEY);
     } catch {}
-    if (fresh && thread) setTimeout(() => mounted && openThread(thread), 250);
+    // Not openThread(): where the page drops the query, or the element is gone,
+    // that would load the page again and again.
+    if (fresh && thread)
+      setTimeout(() => {
+        if (mounted && normPath(thread.path) === state.path)
+          revealThread(thread);
+      }, 250);
   }
 
   function renderInbox() {
@@ -1177,6 +1206,7 @@ export function createApp({
     const here = normPath(thread.path) === state.path;
     const target = targetOf(thread);
     const { source } = refresh(thread.anchor, target);
+    const query = otherQuery(thread, target);
     return h(
       "button",
       {
@@ -1199,8 +1229,13 @@ export function createApp({
         h("span", null, first ? ago(first.createdAt) : ""),
         replies > 0 ? h("span", null, t.replies(replies)) : null,
         source ? h("span", null, shortSource(source)) : null,
-        here && !target ? h("span", { class: "warn" }, t.detached) : null,
-        target?.fit === "unsure"
+        query !== null
+          ? h("span", { class: "query" }, query || t.noQuery)
+          : null,
+        here && !target && query === null
+          ? h("span", { class: "warn" }, t.detached)
+          : null,
+        target?.fit === "unsure" && query === null
           ? h("span", { class: "warn" }, t.unsure)
           : null,
         h("span", { class: "mono" }, itemId(thread)),

@@ -94,7 +94,7 @@ test("pins a comment to the clicked element and copies its source position", asy
   expect(prompt).toContain(`- text: "${title}"`);
 });
 
-async function comment(page: Page, target: Locator, text: string) {
+async function comment(page: Page, target: Locator, text: string, n = 1) {
   await target.scrollIntoViewIfNeeded();
   await toolbar(page).getByRole("button", { name: "コメントを追加" }).click();
   const box = (await target.boundingBox())!;
@@ -102,7 +102,9 @@ async function comment(page: Page, target: Locator, text: string) {
   await page.getByRole("textbox", { name: "コメントを追加…" }).fill(text);
   await page.keyboard.press("ControlOrMeta+Enter");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: `#1 ${text}` })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `#${n} ${text}` }),
+  ).toBeVisible();
 }
 
 /** Rewrites the saved comment, as if the source had changed since it was written. */
@@ -751,4 +753,75 @@ test("takes a report over an open dialog", async ({ page }) => {
     .click();
   await expect(page.getByText("1 件を解決済みにしました")).toBeVisible();
   await expect(box.getByText("本文")).toBeVisible();
+});
+
+/** A page that shows another tab for `?tab=b`, also after it is loaded again. */
+async function openTabs(page: Page, search: string) {
+  await page.addInitScript(() =>
+    addEventListener("load", () => {
+      const timer = setInterval(() => {
+        if (!document.querySelector("mini-design-review")) return;
+        clearInterval(timer);
+        const tab = new URLSearchParams(location.search).get("tab");
+        const box = document.createElement("div");
+        box.style.cssText = "display:grid;gap:40px;padding:80px";
+        box.innerHTML =
+          '<p data-mdr-src="tabs.tsx:1:1">共通の文</p>' +
+          (tab === "b" ? '<em data-mdr-src="tabs.tsx:2:1">b の文</em>' : "");
+        document.body.append(box);
+      }, 50);
+    }),
+  );
+  await page.goto(`/${search}`);
+}
+
+test("goes to the query a comment was written on when it is not on this one", async ({
+  page,
+}) => {
+  await openTabs(page, "?tab=b");
+  await comment(page, page.getByText("共通の文"), "共通");
+  await comment(page, page.getByText("b の文"), "b だけ", 2);
+
+  await page.goto("/?tab=a");
+  await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+  const list = page.getByRole("dialog", { name: "コメント一覧" });
+  const item = (text: string) => list.getByRole("button", { name: text });
+  await expect(item("b だけ")).toContainText("?tab=b");
+  await expect(list.getByText("要素が見つかりません")).toHaveCount(0);
+
+  // What this page has too is opened where it is.
+  await expect(item("共通")).not.toContainText("?tab=b");
+  await item("共通").click();
+  await expect(page.getByRole("dialog", { name: "#1" })).toBeVisible();
+  await expect(page).toHaveURL(/\?tab=a$/);
+
+  await item("b だけ").click();
+  await expect(page).toHaveURL(/\?tab=b$/);
+  await expect(page.getByRole("dialog", { name: "#2" })).toBeVisible();
+  await expectPinOn(
+    page.getByRole("button", { name: "#2 b だけ", exact: true }),
+    page.getByText("b の文"),
+  );
+});
+
+test("moves only once when the page drops the query", async ({ page }) => {
+  await openTabs(page, "?tab=b");
+  await comment(page, page.getByText("b の文"), "b だけ");
+  let loads = 0;
+  page.on("load", () => loads++);
+  await page.addInitScript(() =>
+    history.replaceState(history.state, "", location.pathname),
+  );
+  await page.goto("/");
+  await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+  await page
+    .getByRole("dialog", { name: "コメント一覧" })
+    .getByRole("button", { name: "b だけ" })
+    .click();
+  const thread = page.getByRole("dialog", { name: "#1" });
+  await expect(thread).toBeVisible();
+  // Longer than it takes to open a comment after a move.
+  await page.waitForTimeout(800);
+  await expect(thread).toBeVisible();
+  expect(loads).toBe(2);
 });

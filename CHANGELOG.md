@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.3.1](https://github.com/togana/mini-design-review/compare/v0.3.0...v0.3.1) - 2026-12-22
+
+- feat: スマートフォンで、編集と削除のボタンを見えるようにし、押しやすい大きさにする by @togana in https://github.com/togana/mini-design-review/pull/25
+
 ## [v0.3.0](https://github.com/togana/mini-design-review/compare/v0.2.2...v0.3.0) - 2026-12-22
 
 - test: 3 つの例をブラウザで操作するテストを追加 by @togana in https://github.com/togana/mini-design-review/pull/17

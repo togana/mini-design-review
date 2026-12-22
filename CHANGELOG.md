@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.2.0](https://github.com/togana/mini-design-review/compare/v0.1.3...v0.2.0) - 2026-12-22
+
+- feat: Next.js 16.3 以降で使える withDesignReview を追加 by @togana in https://github.com/togana/mini-design-review/pull/10
+
 ## [v0.1.3](https://github.com/togana/mini-design-review/compare/v0.1.2...v0.1.3) - 2026-12-22
 
 - chore: package.json の homepage にデモの URL を設定 by @togana in https://github.com/togana/mini-design-review/pull/7

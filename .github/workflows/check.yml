@@ -1,5 +1,6 @@
-# PR と main への push で、書式・型・テストを手元と同じ mise のタスクで確かめる。
+# PR と main への push で、書式・型・テスト・ブラウザでの動きを手元と同じ mise のタスクで確かめる。
 # すべての例のビルドは、テスト（build.test.ts）の中で通している。
+# ブラウザでの動きは、例を開いて操作するテスト（e2e）で確かめる。
 name: check
 
 on:
@@ -36,3 +37,9 @@ jobs:
 
       - name: テスト
         run: mise run test
+
+      - name: ブラウザを入れる
+        run: pnpm --filter e2e exec playwright install --with-deps --only-shell chromium
+
+      - name: ブラウザでの動き
+        run: mise run e2e

@@ -5,6 +5,7 @@
 - `examples/tanstack-start` — TanStack Start (SSR) の例
 - `examples/nextjs` — Next.js (App Router) の例
 - `examples/shared` — すべての例が表示するページ（使い方、早見表）とスタイル。ここを直すとすべての例に反映される
+- `e2e` — すべての例をブラウザで開いて操作するテスト (Playwright)
 
 ## 開発
 
@@ -18,6 +19,7 @@ pnpm install
 | やること | mise | pnpm |
 | --- | --- | --- |
 | テスト (Vitest) | `mise run test` | `pnpm --filter mini-design-review test` |
+| すべての例をビルドし、ブラウザで動きを確かめる | `mise run e2e` | — |
 | パッケージをビルド | — | `pnpm --filter mini-design-review run build` |
 | パッケージを直しながらビルドし続ける | — | `pnpm --filter mini-design-review run dev` |
 | パッケージとすべての例をビルド | `mise run build` | `pnpm --filter "{./examples/*}..." run build` |
@@ -31,7 +33,9 @@ pnpm install
 
 パッケージは TypeScript で、例は `packages/mini-design-review/dist` を読みます。`dist` は `pnpm install` のときに作られ、mise の `build`・`dev:*`・`check:types` とテストは先にビルドし直します。pnpm のコマンドを直接使うときは、パッケージを直したあとにビルドしてください。
 
-PR と main への push では、整形の検査・型の検査・テストを GitHub Actions が実行します。
+PR と main への push では、整形の検査・型の検査・テスト・ブラウザでの確認を GitHub Actions が実行します。
+
+`mise run e2e` を手元で初めて使うときと、Playwright の版を上げたときは、先に `pnpm --filter e2e exec playwright install --only-shell chromium` でブラウザを入れてください。
 
 整形は Prettier のデフォルトのルールです（設定ファイルなし）。自動生成物、`.claude`、Markdown は `.prettierignore` で対象外にしています。
 

@@ -4,7 +4,6 @@
 - `examples/vite-spa` — index.html のある Vite + React の例
 - `examples/tanstack-start` — TanStack Start (SSR) の例
 - `examples/shared` — 両方の例が表示するページ（使い方、早見表）とスタイル。ここを直すと両方の例に反映される
-- `scripts/check-output.mjs` — ビルド出力に付いたソース位置を一覧する (`node scripts/check-output.mjs examples/tanstack-start/dist`)
 
 ## 開発
 
@@ -27,7 +26,7 @@ pnpm install
 | 整形の検査 | `mise run check:format` | `pnpm exec prettier --check .` |
 | 型の検査 | `mise run check:types` | `pnpm -r run typecheck` |
 
-パッケージは TypeScript で、例は `packages/mini-design-review/dist` を読みます。`dist` は `pnpm install` のときに作られ、mise の `build`・`dev:*`・`check:types` は先にビルドし直します。pnpm のコマンドを直接使うときは、パッケージを直したあとにビルドしてください。
+パッケージは TypeScript で、例は `packages/mini-design-review/dist` を読みます。`dist` は `pnpm install` のときに作られ、mise の `build`・`dev:*`・`check:types` とテストは先にビルドし直します。pnpm のコマンドを直接使うときは、パッケージを直したあとにビルドしてください。
 
 整形は Prettier のデフォルトのルールです（設定ファイルなし）。自動生成物、`.claude`、Markdown は `.prettierignore` で対象外にしています。
 

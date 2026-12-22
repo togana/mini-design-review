@@ -36,6 +36,12 @@ export const t = {
   clearResolved: "解決済みを削除",
   detached: "要素が見つかりません",
   noSource: "ソース位置なし",
+  unsure: "別の要素かもしれません",
+  unsureNote: (text: string) =>
+    "コメントした時と要素が変わっていて、別の要素を指しているかもしれません。" +
+    (text ? `コメントした時の文字:「${text}」` : ""),
+  movedNote:
+    "コメントした後に位置が変わったため、同じ内容の要素にピンを付け直しました。",
   replies: (n: number) => `返信 ${n} 件`,
   draftInProgress: "入力中のコメントがあります",
   promptTitle: (n: number) => `# デザインレビューのフィードバック (${n} 件)`,

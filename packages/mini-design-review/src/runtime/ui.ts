@@ -1,8 +1,10 @@
 import {
   type PinPoint,
+  type Target,
   describe,
   findSource,
   pointFor,
+  refresh,
   resolve,
 } from "./anchor.js";
 import { type DockSlot, nearestSlot, parseSlot } from "./dock.js";
@@ -11,6 +13,7 @@ import { icons } from "./icons.js";
 import { buildPrompt, itemId } from "./prompt.js";
 import { t } from "./text.js";
 import { CSS_TEXT, NARROW } from "./styles.js";
+import { SOURCE_ATTR } from "../source-attr.js";
 import type {
   ReviewAnchor,
   ReviewApp,
@@ -25,6 +28,10 @@ type Child = Node | string | null | false | undefined;
 interface Pin {
   node: HTMLElement;
   anchor: ReviewAnchor;
+  /** The pin's name for screen readers, without what `layout` adds to it. */
+  name?: string;
+  /** Kept until the page changes, as scrolling lays the pins out every frame. */
+  target?: Target | null;
   point?: PinPoint;
 }
 
@@ -128,6 +135,8 @@ export function createApp({
   let toastTimer: number | ReturnType<typeof setTimeout> = 0;
   let drag: AbortController | null = null;
   let dragged = false;
+  let changed = false;
+  let inboxFits = "";
 
   const byTime = (a: ReviewThread, b: ReviewThread) =>
     a.createdAt - b.createdAt;
@@ -148,6 +157,10 @@ export function createApp({
       rank(a) === rank(b) ? byTime(a, b) : rank(a) < rank(b) ? -1 : 1,
     );
   };
+
+  /** Looked up in the page only when the thread is on it. */
+  const targetOf = (thread: ReviewThread) =>
+    normPath(thread.path) === state.path ? resolve(thread.anchor) : null;
 
   function commit() {
     store.save(state.threads);
@@ -427,9 +440,24 @@ export function createApp({
     const list = (scope === "page" ? pageThreads() : state.threads).filter(
       (x) => !x.resolvedAt,
     );
+    const unsure = new Set<string>();
+    const movedFrom = new Map<string, string>();
+    const current = list.map((thread) => {
+      const target = targetOf(thread);
+      const anchor = refresh(thread.anchor, target);
+      const { source } = thread.anchor;
+      if (target?.fit === "unsure") unsure.add(thread.id);
+      if (target?.fit === "moved" && source && source !== anchor.source)
+        movedFrom.set(thread.id, source);
+      return { ...thread, anchor };
+    });
     return {
       count: list.length,
-      text: buildPrompt(list, { origin: location.origin }),
+      text: buildPrompt(current, {
+        origin: location.origin,
+        unsure,
+        movedFrom,
+      }),
     };
   }
 
@@ -446,18 +474,19 @@ export function createApp({
       const active = thread.id === state.openId;
       if (!active && (state.hidden || thread.resolvedAt)) return;
       const first = thread.comments[0]?.text ?? "";
+      const name = `#${index + 1} ${first.slice(0, 80)}`;
       const node = h(
         "button",
         {
           class: `pin${thread.resolvedAt ? " resolved" : ""}${active ? " active" : ""}`,
           type: "button",
           title: first.slice(0, 120),
-          "aria-label": `#${index + 1} ${first.slice(0, 80)}`,
+          "aria-label": name,
           onclick: () => toggleThread(thread.id),
         },
         String(index + 1),
       );
-      pins.set(thread.id, { node, anchor: thread.anchor });
+      pins.set(thread.id, { node, anchor: thread.anchor, name });
       nodes.push(node);
     });
     if (state.draft) {
@@ -480,7 +509,17 @@ export function createApp({
     if (!host!.isConnected) document.documentElement.append(host!);
     checkPath();
     for (const pin of pins.values()) {
-      const point = pointFor(pin.anchor, resolve(pin.anchor));
+      if (pin.target === undefined) {
+        pin.target = resolve(pin.anchor);
+        const unsure = pin.target?.fit === "unsure";
+        pin.node.classList.toggle("unsure", unsure);
+        if (pin.name)
+          pin.node.setAttribute(
+            "aria-label",
+            unsure ? `${pin.name} (${t.unsure})` : pin.name,
+          );
+      }
+      const point = pointFor(pin.anchor, pin.target);
       pin.point = point;
       // `translate`, not `transform`: the hover/active `scale` is applied
       // after it, so the pin grows in place instead of moving.
@@ -488,7 +527,55 @@ export function createApp({
       pin.node.classList.toggle("detached", point.detached);
       pin.node.hidden = point.clipped;
     }
+    if (changed) {
+      changed = false;
+      updateChip();
+      updateInbox();
+    }
+    updateNotice();
     placePopover();
+  }
+
+  // The popover and the inbox are not drawn again on every change in the page:
+  // that would drop a half-written reply, the focus and the scroll position.
+  function updateChip() {
+    const old = el.popover.querySelector(".chip");
+    const pin = pins.get(state.openId);
+    if (!old || !pin || state.draft) return;
+    const now = chip(refresh(pin.anchor, pin.target ?? null));
+    if (!old.isEqualNode(now)) old.replaceWith(now);
+  }
+
+  const fitsOnPage = () =>
+    JSON.stringify(
+      pageThreads().map((thread) => {
+        const target = targetOf(thread);
+        return [target?.fit, refresh(thread.anchor, target).source];
+      }),
+    );
+
+  function updateInbox() {
+    if (!state.inbox || fitsOnPage() === inboxFits) return;
+    const top = el.inbox.querySelector(".list")?.scrollTop ?? 0;
+    renderInbox();
+    el.inbox.querySelector(".list")?.scrollTo(0, top);
+  }
+
+  function pageChanged() {
+    changed = true;
+    for (const pin of pins.values()) pin.target = undefined;
+    scheduleLayout();
+  }
+
+  function updateNotice() {
+    const notice = el.popover.querySelector<HTMLElement>(".notice");
+    const pin = pins.get(state.openId);
+    if (!notice || !pin) return;
+    const fit = pin.target?.fit;
+    notice.hidden = fit !== "unsure" && fit !== "moved";
+    notice.classList.toggle("unsure", fit === "unsure");
+    const text = fit === "unsure" ? t.unsureNote(pin.anchor.text) : t.movedNote;
+    if (notice.textContent !== text) notice.textContent = text;
   }
 
   function placePopover() {
@@ -525,6 +612,7 @@ export function createApp({
     if (card && state.scrollToEnd)
       card.querySelector(".comments")?.scrollTo(0, 1e6);
     state.scrollToEnd = false;
+    updateNotice();
     placePopover();
   }
 
@@ -588,7 +676,7 @@ export function createApp({
         {
           class: `card-head${state.confirmDelete ? " confirming" : ""}`,
         },
-        chip(thread.anchor),
+        chip(refresh(thread.anchor, targetOf(thread))),
         idChip(thread),
         h("span", { class: "spacer" }),
         iconBtn(
@@ -599,6 +687,7 @@ export function createApp({
         remove,
         iconBtn("close", t.close, closePopover),
       ),
+      h("div", { class: "notice", hidden: true }),
       h(
         "div",
         { class: "comments" },
@@ -782,6 +871,7 @@ export function createApp({
 
   function renderInbox() {
     if (!state.inbox) return el.inbox.replaceChildren();
+    inboxFits = fitsOnPage();
     const all = scopeThreads();
     const open = all.filter((x) => !x.resolvedAt);
     const done = all.filter((x) => x.resolvedAt);
@@ -900,6 +990,8 @@ export function createApp({
     const first = thread.comments[0];
     const replies = thread.comments.length - 1;
     const here = normPath(thread.path) === state.path;
+    const target = targetOf(thread);
+    const { source } = refresh(thread.anchor, target);
     return h(
       "button",
       {
@@ -921,11 +1013,10 @@ export function createApp({
         { class: "sub" },
         h("span", null, first ? ago(first.createdAt) : ""),
         replies > 0 ? h("span", null, t.replies(replies)) : null,
-        thread.anchor.source
-          ? h("span", null, shortSource(thread.anchor.source))
-          : null,
-        here && !resolve(thread.anchor)
-          ? h("span", { class: "warn" }, t.detached)
+        source ? h("span", null, shortSource(source)) : null,
+        here && !target ? h("span", { class: "warn" }, t.detached) : null,
+        target?.fit === "unsure"
+          ? h("span", { class: "warn" }, t.unsure)
           : null,
         h("span", { class: "mono" }, itemId(thread)),
       ),
@@ -1193,9 +1284,11 @@ export function createApp({
       });
     }
     // Mutations inside the closed shadow root are not reported here.
-    const mutations = new MutationObserver(scheduleLayout);
+    const mutations = new MutationObserver(pageChanged);
     mutations.observe(document.documentElement, {
       childList: true,
+      characterData: true,
+      attributeFilter: [SOURCE_ATTR],
       subtree: true,
     });
     cleanups.push(() => mutations.disconnect());

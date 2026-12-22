@@ -39,10 +39,21 @@ const byPageThenTime = (a: ReviewThread, b: ReviewThread) =>
  */
 export function buildPrompt(
   threads: ReviewThread[],
-  { origin = "" }: { origin?: string } = {},
+  {
+    origin = "",
+    unsure,
+    movedFrom,
+  }: {
+    origin?: string;
+    /** Ids of the threads whose element may no longer be the one at `file`. */
+    unsure?: ReadonlySet<string>;
+    /** The saved `file` of the threads whose element was found elsewhere, by thread id. */
+    movedFrom?: ReadonlyMap<string, string>;
+  } = {},
 ): string {
   const list = [...threads].sort(byPageThenTime);
   if (!list.length) return "";
+  const position = (loc: string) => (PLAIN_FILE.test(loc) ? loc : quote(loc));
   const lines = [t.promptTitle(list.length), "", t.promptIntro, ""];
   list.forEach((thread, index) => {
     const a: Partial<ReviewAnchor> = thread.anchor ?? {};
@@ -59,9 +70,7 @@ export function buildPrompt(
     const id = itemId(thread);
     lines.push(`- id: ${PLAIN_ID.test(id) ? id : quote(id)}`);
     if (a.source) {
-      lines.push(
-        `- file: ${PLAIN_FILE.test(a.source) ? a.source : quote(a.source)}`,
-      );
+      lines.push(`- file: ${position(a.source)}`);
       if (a.sourceDepth) {
         lines.push(
           `- note: the clicked element has no source position; file is its nearest annotated ancestor (<${a.sourceTag ?? "?"}>, ${a.sourceDepth} level${a.sourceDepth === 1 ? "" : "s"} up)`,
@@ -72,6 +81,15 @@ export function buildPrompt(
         "- note: no source position was found for this element; locate it with the selector and text",
       );
     }
+    if (unsure?.has(thread.id))
+      lines.push(
+        "- note: the page has changed since this comment was written; file and selector may point at another element, so check them against the text",
+      );
+    const from = movedFrom?.get(thread.id);
+    if (from)
+      lines.push(
+        `- note: file was ${position(from)} when this comment was written; the element was found again by its text, so check that it is the right one`,
+      );
     lines.push(`- url: ${origin}${thread.path}${thread.search ?? ""}`);
     if (a.selector) lines.push(`- selector: ${quote(a.selector, 400)}`);
     if (a.text) lines.push(`- text: ${quote(a.text)}`);

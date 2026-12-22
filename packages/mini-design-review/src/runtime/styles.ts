@@ -104,17 +104,33 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
 .foot-row { display: flex; align-items: center; gap: 8px; }
 .foot-row .btn.primary { flex: 1; padding: 7px 10px; font-size: 13px; }
 
-.dock { position: fixed; z-index: 6; left: 50%; bottom: 16px; translate: -50% 0; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+.dock { position: fixed; z-index: 6; display: grid; gap: 8px; pointer-events: none; user-select: none; -webkit-user-select: none; }
+[data-slot^="top"] .dock { top: 16px; }
+[data-slot^="bottom"] .dock { bottom: 16px; }
+[data-slot="top"] .dock, [data-slot="bottom"] .dock { left: 50%; translate: -50% 0; justify-items: center; }
+[data-slot$="left"] .dock { left: 16px; }
+[data-slot$="right"] .dock { right: 16px; }
+[data-slot$="left"] .dock, [data-slot$="right"] .dock { grid-auto-flow: column; align-items: center; }
+[data-slot="top"] .hint, [data-slot$="left"] .hint { order: 1; }
+[data-slot="top-right"] .inbox { top: 72px; }
+[data-slot="bottom-right"] .inbox { bottom: 72px; }
 .hint { padding: 4px 10px; border-radius: 999px; background: rgba(17,17,17,.92); color: #fff; font-size: 12px; white-space: nowrap; }
-.toolbar { pointer-events: auto; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: #111; color: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 8px 24px rgba(0,0,0,.35); }
+.toolbar { pointer-events: auto; cursor: grab; touch-action: none; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: #111; color: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 8px 24px rgba(0,0,0,.35); }
 .tool { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: #d4d4d4; }
 .tool:hover { background: rgba(255,255,255,.12); color: #fff; }
 .tool[aria-pressed="true"] { background: #fff; color: #111; }
+.dock.dragging .toolbar, .dock.dragging .tool { cursor: grabbing; }
 .badge { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; line-height: 1; }
 .toast { position: fixed; z-index: 7; left: 50%; bottom: 72px; translate: -50% 0; padding: 6px 12px; border-radius: 999px; background: rgba(17,17,17,.94); color: #fff; font-size: 12px; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .pin { transition: none; } }
 @media ${NARROW} {
-  .inbox { top: auto; left: 8px; right: 8px; bottom: 72px; width: auto; max-width: none; height: min(70vh, 560px); max-height: calc(100vh - 88px); font-size: 15px; }
+  .layer .inbox { top: auto; left: 8px; right: 8px; bottom: 72px; width: auto; max-width: none; height: min(70vh, 560px); max-height: calc(100vh - 88px); font-size: 15px; }
+  [data-slot^="top"] .inbox { bottom: 8px; }
+  [data-slot$="left"] .dock, [data-slot$="right"] .dock { grid-auto-flow: row; }
+  [data-slot$="left"] .dock { justify-items: start; }
+  [data-slot$="right"] .dock { justify-items: end; }
+  [data-slot^="bottom"] .hint { order: 0; }
+  [data-slot^="top"] .hint { order: 1; }
   .inbox-title { font-size: 16px; }
   .inbox .tab, .inbox .text-btn { padding: 6px 12px; font-size: 14px; }
   .inbox .segment .tab { padding: 5px 12px; }

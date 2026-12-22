@@ -5,6 +5,7 @@ import {
   pointFor,
   resolve,
 } from "./anchor.js";
+import { type DockSlot, nearestSlot, parseSlot } from "./dock.js";
 import { readEnv } from "./env.js";
 import { icons } from "./icons.js";
 import { buildPrompt, itemId } from "./prompt.js";
@@ -44,6 +45,7 @@ interface State {
 }
 
 interface Elements {
+  layer: HTMLElement;
   overlay: HTMLElement;
   label: HTMLElement;
   highlight: HTMLElement;
@@ -56,6 +58,8 @@ interface Elements {
 
 const FOCUS_KEY = "mini-design-review:focus";
 const FOCUS_TTL_MS = 15_000;
+const DOCK_KEY = "mini-design-review:dock";
+const DRAG_THRESHOLD = 4;
 const PIN = 28;
 
 const normPath = (p: string) =>
@@ -122,6 +126,8 @@ export function createApp({
   let mounted = false;
   let frame = 0;
   let toastTimer: number | ReturnType<typeof setTimeout> = 0;
+  let drag: AbortController | null = null;
+  let dragged = false;
 
   const byTime = (a: ReviewThread, b: ReviewThread) =>
     a.createdAt - b.createdAt;
@@ -316,6 +322,82 @@ export function createApp({
     );
     el.overlay.hidden = state.mode !== "comment";
     if (state.mode !== "comment") el.highlight.hidden = true;
+  }
+
+  function readSlot() {
+    try {
+      return parseSlot(globalThis.localStorage?.getItem(DOCK_KEY));
+    } catch {
+      return parseSlot(null);
+    }
+  }
+
+  function setSlot(slot: DockSlot) {
+    el.layer.dataset.slot = slot;
+    try {
+      globalThis.localStorage?.setItem(DOCK_KEY, slot);
+    } catch {}
+  }
+
+  function startDrag(down: PointerEvent) {
+    const bar = el.dock.querySelector(".toolbar");
+    if (down.button !== 0 || !bar?.contains(down.target as Node)) return;
+    drag?.abort();
+    drag = new AbortController();
+    const start = el.dock.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    let moving = false;
+    const move = (e: PointerEvent) => {
+      const dx = e.clientX - down.clientX;
+      const dy = e.clientY - down.clientY;
+      if (!moving && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      moving = true;
+      el.dock.classList.add("dragging");
+      Object.assign(el.dock.style, {
+        left: `${clamp(start.left + dx, 0, vw - start.width)}px`,
+        top: `${clamp(start.top + dy, 0, vh - start.height)}px`,
+        right: "auto",
+        bottom: "auto",
+        translate: "none",
+      });
+    };
+    const end = () => {
+      drag?.abort();
+      drag = null;
+      if (!moving) return;
+      dragged = true;
+      setTimeout(() => (dragged = false));
+      const toolbar = el.dock
+        .querySelector(".toolbar")!
+        .getBoundingClientRect();
+      const before = el.dock.getBoundingClientRect();
+      el.dock.classList.remove("dragging");
+      el.dock.removeAttribute("style");
+      setSlot(
+        nearestSlot(
+          toolbar.left + toolbar.width / 2,
+          toolbar.top + toolbar.height / 2,
+          vw,
+          vh,
+        ),
+      );
+      const after = el.dock.getBoundingClientRect();
+      if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+        el.dock.animate?.(
+          [
+            {
+              transform: `translate(${before.left - after.left}px, ${before.top - after.top}px)`,
+            },
+            { transform: "none" },
+          ],
+          { duration: 180, easing: "ease-out" },
+        );
+    };
+    const options = { signal: drag.signal };
+    window.addEventListener("pointermove", move, options);
+    window.addEventListener("pointerup", end, options);
+    window.addEventListener("pointercancel", end, options);
   }
 
   const toggleMode = () =>
@@ -1044,25 +1126,33 @@ export function createApp({
     el.inbox = h("div");
     el.dock = h("div", { class: "dock" });
     el.toast = h("div", { class: "toast", role: "status", hidden: true });
-    root.append(
-      h(
-        "div",
-        { class: "layer" },
-        el.overlay,
-        el.highlight,
-        el.pins,
-        el.popover,
-        el.inbox,
-        el.dock,
-        el.toast,
-      ),
+    el.layer = h(
+      "div",
+      { class: "layer", "data-slot": readSlot() },
+      el.overlay,
+      el.highlight,
+      el.pins,
+      el.popover,
+      el.inbox,
+      el.dock,
+      el.toast,
     );
+    root.append(el.layer);
     document.documentElement.append(host);
 
     listen(el.overlay, "pointermove", (e) => highlight(e.clientX, e.clientY));
     listen(el.overlay, "pointerleave", () => (el.highlight.hidden = true));
     listen(el.overlay, "click", pick);
     listen(el.overlay, "wheel", forwardWheel, { passive: false });
+    listen(el.dock, "pointerdown", startDrag);
+    listen(
+      el.dock,
+      "click",
+      (e) => {
+        if (dragged) e.stopPropagation();
+      },
+      true,
+    );
     listen(root, "keydown", (e) => {
       handleKey(e);
       e.stopPropagation();
@@ -1138,6 +1228,7 @@ export function createApp({
     mounted = false;
     cancelAnimationFrame(frame);
     clearTimeout(toastTimer);
+    drag?.abort();
     for (const cleanup of cleanups.splice(0)) cleanup();
     host!.remove();
     host = root = null;

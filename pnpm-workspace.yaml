@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - examples/*
+  - e2e
 
 # 依存の版はすべてここに書く。各 package.json には catalog: と書く。
 # 版は範囲（^ や ~）にせず、1 つに固定する
@@ -8,6 +9,7 @@ catalogMode: strict
 # pnpm add で足すときも、固定した版で書き込む
 saveExact: true
 catalog:
+  "@playwright/test": 1.66.1
   "@tanstack/react-router": 1.171.0
   "@tanstack/react-start": 1.170.1
   "@types/node": 26.6.12

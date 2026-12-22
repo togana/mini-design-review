@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="すべての例をビルドし、ブラウザで開いて動きを確かめる"
+set -euo pipefail
+
+# Turbopack のキャッシュは、パッケージの dist が変わっても前のビルドの結果を使い回す
+rm -rf examples/nextjs/.next
+mise run build
+exec pnpm --filter e2e exec playwright test "$@"

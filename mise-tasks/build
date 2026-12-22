@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="パッケージと、レビュー機能を有効にした両方の例をビルドする"
+#MISE description="パッケージと、レビュー機能を有効にしたすべての例をビルドする"
 set -euo pipefail
 
 # 末尾の ... で、例が使うパッケージも先にビルドする

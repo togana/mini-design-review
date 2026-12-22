@@ -1,0 +1,25 @@
+{
+  "name": "example-nextjs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "MINI_DESIGN_REVIEW=1 next dev",
+    "build": "MINI_DESIGN_REVIEW=1 next build",
+    "build:off": "next build",
+    "preview": "next start",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "example-shared": "workspace:*",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@togana/mini-design-review": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:"
+  }
+}

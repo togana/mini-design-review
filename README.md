@@ -3,7 +3,8 @@
 - `packages/mini-design-review` — パッケージ本体。使い方は [README](packages/mini-design-review/README.md)
 - `examples/vite-spa` — index.html のある Vite + React の例。[デモ](https://togana.github.io/mini-design-review/)として、リリースのたびに GitHub Pages に公開される
 - `examples/tanstack-start` — TanStack Start (SSR) の例
-- `examples/shared` — 両方の例が表示するページ（使い方、早見表）とスタイル。ここを直すと両方の例に反映される
+- `examples/nextjs` — Next.js (App Router) の例
+- `examples/shared` — すべての例が表示するページ（使い方、早見表）とスタイル。ここを直すとすべての例に反映される
 
 ## 開発
 
@@ -19,8 +20,9 @@ pnpm install
 | テスト (Vitest) | `mise run test` | `pnpm --filter mini-design-review test` |
 | パッケージをビルド | — | `pnpm --filter mini-design-review run build` |
 | パッケージを直しながらビルドし続ける | — | `pnpm --filter mini-design-review run dev` |
-| パッケージと両方の例をビルド | `mise run build` | `pnpm --filter "{./examples/*}..." run build` |
+| パッケージとすべての例をビルド | `mise run build` | `pnpm --filter "{./examples/*}..." run build` |
 | TanStack Start の例 (:3000) | `mise run dev:start` | `pnpm --filter example-tanstack-start run dev` |
+| Next.js の例 (:3001) | `mise run dev:next` | `pnpm --filter example-nextjs run dev --port 3001` |
 | Vite SPA の例 (:5173) | `mise run dev:spa` | `pnpm --filter example-vite-spa run dev` |
 | GitHub Pages に置くデモをビルド | `mise run build-pages` | — |
 | 整形する | `mise run format` | `pnpm exec prettier --write .` |
@@ -33,4 +35,4 @@ PR と main への push では、整形の検査・型の検査・テストを G
 
 整形は Prettier のデフォルトのルールです（設定ファイルなし）。自動生成物、`.claude`、Markdown は `.prettierignore` で対象外にしています。
 
-2 つの例は、ツールの使い方を説明するページを兼ねています。例ごとに持つのはルーティングとヘッダーだけで、TanStack Start の例には読み込み中・エラー・見つからない、の 3 つのページが加わります。
+3 つの例は、ツールの使い方を説明するページを兼ねています。例ごとに持つのはルーティングとヘッダーだけで、TanStack Start と Next.js の例には、読み込み中・エラー・見つからない、の 3 つのページが加わります。

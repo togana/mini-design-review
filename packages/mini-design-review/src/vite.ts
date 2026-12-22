@@ -1,21 +1,19 @@
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { annotateJsx } from "./annotate.js";
+import {
+  DEFAULT_EXTENSIONS,
+  type DesignReviewOptionsBase,
+  extensionPattern,
+  isEnabled,
+} from "./options.js";
 import { resolveRoot, toSourcePath } from "./paths.js";
 
-export interface DesignReviewOptions {
-  /** Defaults to `process.env.MINI_DESIGN_REVIEW === "1"`. Keep it to preview builds. */
-  enabled?: boolean;
-  /** Directory that source paths are relative to. Defaults to the repository root (nearest `.git`), else Vite's root. */
-  root?: string;
-  /** File extensions to annotate. Defaults to `["jsx", "tsx"]`. */
-  extensions?: string[];
+export { isEnabled };
+
+export interface DesignReviewOptions extends DesignReviewOptionsBase {
   /** Extra query parameters under which a module is still the file's own source. */
   sourceQueries?: string[];
-  /** localStorage key for the comments. */
-  storageKey?: string;
-  /** Single-key shortcuts (C, I, H, P, J, K). Defaults to true; turn off if they clash with the app's own. */
-  shortcuts?: boolean;
 }
 
 const CLIENT_ID = "@togana/mini-design-review/client";
@@ -31,21 +29,6 @@ const RUNTIME_ENTRY = fileURLToPath(
 // route component lives in `routes/foo.tsx?tsr-split=component`, not in
 // `routes/foo.tsx`. `v` and `t` are Vite's cache-busting parameters.
 const SOURCE_QUERIES = ["tsr-split", "tsr-shared", "v", "t"];
-
-const DEFAULT_EXTENSIONS = ["jsx", "tsx"];
-
-// The same extensions as sourceFileOf(), as a Vite hook filter: ids it rejects
-// never reach the handler.
-function extensionFilter(extensions: string[]): RegExp {
-  const names = extensions.map((e) =>
-    e.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"),
-  );
-  return new RegExp(`\\.(?:${names.join("|")})(?:$|\\?)`);
-}
-
-export function isEnabled(options: DesignReviewOptions = {}): boolean {
-  return options.enabled ?? process.env.MINI_DESIGN_REVIEW === "1";
-}
 
 /**
  * Source annotation plus the in-page comment UI.
@@ -109,7 +92,9 @@ function sourcePlugin(options: DesignReviewOptions): Plugin {
     // in charge of reading files.
     transform: {
       order: "pre",
-      filter: { id: extensionFilter(match.extensions) },
+      // The same extensions as sourceFileOf(), as a Vite hook filter: ids it
+      // rejects never reach the handler.
+      filter: { id: extensionPattern(match.extensions, "(?:$|\\?)") },
       handler(code, id) {
         const file = sourceFileOf(id, match);
         if (!file) return null;

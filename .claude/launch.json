@@ -42,6 +42,19 @@
         "--strictPort"
       ],
       "port": 4173
+    },
+    {
+      "name": "example-nextjs",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "example-nextjs",
+        "run",
+        "dev",
+        "--port",
+        "3001"
+      ],
+      "port": 3001
     }
   ]
 }

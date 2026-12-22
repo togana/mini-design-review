@@ -28,10 +28,23 @@ beforeAll(async () => {
   });
 }, 60_000);
 
-/** Every position the sources in these directories should get, as `file:line:column`. */
-function sourcePositions(...dirs: string[]): string[] {
-  return dirs
-    .flatMap((dir) => globSync(`${dir}/**/*.{jsx,tsx}`, { cwd: repo }))
+/** The JSX sources of these directories. */
+function sourcesOf(...dirs: string[]): string[] {
+  return dirs.flatMap((dir) =>
+    globSync(`${dir}/**/*.{jsx,tsx}`, { cwd: repo }),
+  );
+}
+
+/** Of those, the ones that render in the browser as well as on the server. */
+function clientSources(files: string[]): string[] {
+  return files.filter((file) =>
+    /^\s*["']use client["']/.test(readFileSync(path.join(repo, file), "utf8")),
+  );
+}
+
+/** Every position these sources should get, as `file:line:column`. */
+function sourcePositions(files: string[]): string[] {
+  return files
     .flatMap((file) => {
       const sourcePath = file.replaceAll(path.sep, "/");
       const code = readFileSync(path.join(repo, file), "utf8");
@@ -45,27 +58,37 @@ function sourcePositions(...dirs: string[]): string[] {
 
 /** What the bundles in a build output directory contain. */
 function inspect(dir: string) {
-  const code = globSync("**/*.{js,mjs,html}", { cwd: dir })
-    .map((file) => readFileSync(path.join(dir, file), "utf8"))
-    .join("\n");
+  const read = (pattern: string) =>
+    globSync(pattern, { cwd: dir, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) =>
+        readFileSync(path.join(entry.parentPath, entry.name), "utf8"),
+      )
+      .join("\n");
+  // `.rsc` holds what Next.js prerendered, attributes and all.
+  const code = read("**/*.{js,mjs,html,rsc}");
   const found = code.matchAll(/["'`]data-mdr-src["'`]:\s*(["'`])(.+?)\1/g);
   return {
     positions: [...new Set([...found].map((m) => m[2]))].sort(),
-    mentionsAttribute: code.includes("data-mdr-src"),
+    mentionsAttribute: read("**/*").includes("data-mdr-src"),
     hasRuntime: code.includes("mini-design-review.runtime"),
   };
 }
 
-/** Runs the example's own `vite build`, in a process without Vitest's NODE_ENV. */
-async function buildExample(name: string, outDir: string, enabled: boolean) {
+/** A build of an example, in a process without Vitest's NODE_ENV. */
+function buildEnv(enabled: boolean): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (/^(NODE_ENV|MINI_DESIGN_REVIEW|VITEST.*)$/.test(key)) delete env[key];
   }
   if (enabled) env.MINI_DESIGN_REVIEW = "1";
+  return env;
+}
+
+async function buildExample(name: string, outDir: string, enabled: boolean) {
   await run("node_modules/.bin/vite", ["build", "--outDir", outDir], {
     cwd: path.join(repo, "examples", name),
-    env,
+    env: buildEnv(enabled),
   });
 }
 
@@ -83,8 +106,7 @@ describe.each([
 
   test("keeps every source position, in the browser and on the server", () => {
     const expected = sourcePositions(
-      `examples/${example}/src`,
-      "examples/shared/src",
+      sourcesOf(`examples/${example}/src`, "examples/shared/src"),
     );
     expect(expected).not.toHaveLength(0);
     for (const side of [client, server]) {
@@ -106,6 +128,54 @@ describe.each([
       mentionsAttribute: false,
       hasRuntime: false,
     });
+  });
+});
+
+// Next.js always builds into the example's own `.next`, so the two bundlers run
+// one after the other, and the disabled build has to clear what the enabled one
+// left there.
+describe.each([
+  { bundler: "Turbopack", args: [] as string[] },
+  { bundler: "webpack", args: ["--webpack"] },
+])("next build of examples/nextjs with $bundler", ({ args }) => {
+  const out = path.join(repo, "examples/nextjs/.next");
+  const sides = (): Record<string, ReturnType<typeof inspect>> => ({
+    server: inspect(path.join(out, "server")),
+    browser: inspect(path.join(out, "static")),
+  });
+  let on: ReturnType<typeof sides>;
+  let off: ReturnType<typeof sides>;
+  beforeAll(async () => {
+    const build = (enabled: boolean) =>
+      run("node_modules/.bin/next", ["build", ...args], {
+        cwd: path.join(repo, "examples/nextjs"),
+        env: buildEnv(enabled),
+      });
+    rmSync(out, { recursive: true, force: true });
+    await build(true);
+    on = sides();
+    await build(false);
+    off = sides();
+  }, 600_000);
+
+  test("keeps every source position, in the browser and on the server", () => {
+    const sources = sourcesOf("examples/nextjs/app", "examples/shared/src");
+    expect(on.server.positions).toStrictEqual(sourcePositions(sources));
+    expect(on.browser.positions).toStrictEqual(
+      sourcePositions(clientSources(sources)),
+    );
+    expect(on.browser.positions).not.toHaveLength(0);
+  });
+
+  test("ships the runtime to the browser only", () => {
+    expect(on.browser.hasRuntime).toBe(true);
+    expect(on.server.hasRuntime).toBe(false);
+  });
+
+  test("leaves no trace when disabled", () => {
+    const none = { positions: [], mentionsAttribute: false, hasRuntime: false };
+    expect(off.server).toStrictEqual(none);
+    expect(off.browser).toStrictEqual(none);
   });
 });
 

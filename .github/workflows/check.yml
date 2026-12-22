@@ -1,0 +1,38 @@
+# PR と main への push で、書式・型・テストを手元と同じ mise のタスクで確かめる。
+# 両方の例のビルドは、テスト（build.test.ts）の中で通している。
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Node.js と pnpm は package.json（devEngines.runtime / packageManager）の版が入る
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: 書式
+        run: mise run check:format
+
+      - name: 型
+        run: mise run check:types
+
+      - name: テスト
+        run: mise run test

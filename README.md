@@ -28,6 +28,8 @@ pnpm install
 
 パッケージは TypeScript で、例は `packages/mini-design-review/dist` を読みます。`dist` は `pnpm install` のときに作られ、mise の `build`・`dev:*`・`check:types` とテストは先にビルドし直します。pnpm のコマンドを直接使うときは、パッケージを直したあとにビルドしてください。
 
+PR と main への push では、整形の検査・型の検査・テストを GitHub Actions が実行します。
+
 整形は Prettier のデフォルトのルールです（設定ファイルなし）。自動生成物、`.claude`、Markdown は `.prettierignore` で対象外にしています。
 
 2 つの例は、ツールの使い方を説明するページを兼ねています。例ごとに持つのはルーティングとヘッダーだけで、TanStack Start の例には読み込み中・エラー・見つからない、の 3 つのページが加わります。

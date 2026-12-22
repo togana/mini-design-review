@@ -1,0 +1,31 @@
+# 依存の更新。週に1回、PR を作る。PR は .github/workflows/check.yml が確かめる。
+# 公開から3日たっていない版は、Dependabot の既定の待ち時間で見送られる。
+#
+# package.json の Node.js（devEngines.runtime）と pnpm（packageManager）は対象外なので、手で上げる。
+version: 2
+
+updates:
+  # 版は pnpm-workspace.yaml の catalog にまとめてあるので、ルートだけを見ればよい
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      # メジャーは実行する Node.js に合わせるので、Node.js を上げるときに一緒に上げる
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      actions:
+        patterns: ["*"]

@@ -35,7 +35,7 @@ pnpm install
 
 PR と main への push では、整形の検査・型の検査・テスト・ブラウザでの確認を GitHub Actions が実行します。
 
-`mise run e2e` を手元で初めて使うときと、Playwright の版を上げたときは、先に `pnpm --filter e2e exec playwright install --only-shell chromium` でブラウザを入れてください。
+`mise run e2e` を手元で初めて使うときと、Playwright の版を上げたときは、先に `pnpm --filter e2e exec playwright install --only-shell chromium firefox webkit` でブラウザを入れてください。
 
 整形は Prettier のデフォルトのルールです（設定ファイルなし）。自動生成物、`.claude`、Markdown は `.prettierignore` で対象外にしています。
 

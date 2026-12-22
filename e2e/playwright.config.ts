@@ -14,15 +14,27 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
-  use: {
-    ...devices["Desktop Chrome"],
-    permissions: ["clipboard-read", "clipboard-write"],
-    trace: "retain-on-failure",
-  },
-  projects: examples.map(({ name, port }) => ({
-    name,
-    use: { baseURL: `http://localhost:${port}` },
-  })),
+  use: { trace: "retain-on-failure" },
+  projects: [
+    ...examples.map(({ name, port }) => ({
+      name,
+      use: {
+        ...devices["Desktop Chrome"],
+        // The other browsers have no such permissions, and copy without.
+        permissions: ["clipboard-read", "clipboard-write"],
+        baseURL: `http://localhost:${port}`,
+      },
+    })),
+    // The review UI is the same in every example, so one is enough to see how
+    // the other browsers treat its events, focus and top layer.
+    ...["Firefox", "Safari"].map((name) => ({
+      name: name.toLowerCase(),
+      use: {
+        ...devices[`Desktop ${name}`],
+        baseURL: `http://localhost:${examples[0].port}`,
+      },
+    })),
+  ],
   webServer: examples.map(({ name, port, args }) => ({
     name,
     command: `pnpm run preview --port ${port} ${args}`,

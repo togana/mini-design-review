@@ -39,7 +39,7 @@ jobs:
         run: mise run test
 
       - name: ブラウザを入れる
-        run: pnpm --filter e2e exec playwright install --with-deps --only-shell chromium
+        run: pnpm --filter e2e exec playwright install --with-deps --only-shell chromium firefox webkit
 
       - name: ブラウザでの動き
         run: mise run e2e

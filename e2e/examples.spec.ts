@@ -22,6 +22,36 @@ const test = base.extend<{ errors: string[] }>({
   ],
 });
 
+// By keyboard in a tab of its own: only Chromium lets a test read and write the
+// clipboard by script, and a field in the page would take the focus there.
+async function inBlankField<T>(
+  page: Page,
+  use: (field: Locator) => Promise<T>,
+): Promise<T> {
+  const tab = await page.context().newPage();
+  await tab.setContent("<textarea></textarea>");
+  const field = tab.locator("textarea");
+  await field.focus();
+  const result = await use(field);
+  await tab.close();
+  await page.bringToFront();
+  return result;
+}
+
+const readClipboard = (page: Page) =>
+  inBlankField(page, async (field) => {
+    await field.press("ControlOrMeta+V");
+    await expect(field).not.toHaveValue("");
+    return field.inputValue();
+  });
+
+const writeClipboard = (page: Page, text: string) =>
+  inBlankField(page, async (field) => {
+    await field.fill(text);
+    await field.press("ControlOrMeta+A");
+    await field.press("ControlOrMeta+C");
+  });
+
 const toolbar = (page: Page) =>
   page.locator("mini-design-review").getByRole("toolbar");
 
@@ -85,7 +115,7 @@ test("pins a comment to the clicked element and copies its source position", asy
   await expect(
     page.getByText("1 件のコメントをプロンプトとしてコピーしました"),
   ).toBeVisible();
-  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  const prompt = await readClipboard(page);
   expect(prompt).toContain("> 見出しを大きくしたい");
   expect(prompt).toContain(`- file: ${headingPosition()}\n`);
   // The card is a shared part, so this is where it is used.
@@ -126,7 +156,7 @@ async function copyPrompt(page: Page): Promise<string> {
   await expect(
     page.getByText("1 件のコメントをプロンプトとしてコピーしました"),
   ).toBeVisible();
-  return page.evaluate(() => navigator.clipboard.readText());
+  return readClipboard(page);
 }
 
 /** The pin's tip is its bottom left corner. */
@@ -612,7 +642,7 @@ async function idsByComment(page: Page): Promise<Record<string, string>> {
     .getByRole("button", { name: /^プロンプトをコピー/ })
     .click();
   await expect(page.getByText("プロンプトとしてコピーしました")).toBeVisible();
-  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  const prompt = await readClipboard(page);
   return Object.fromEntries(
     [...prompt.matchAll(/^> (.+)\n\n- id: (mdr-\S+)$/gm)].map((x) => [
       x[1],
@@ -623,10 +653,10 @@ async function idsByComment(page: Page): Promise<Record<string, string>> {
 
 /** Pastes the way a person does, so that the app could hear of it too. */
 async function pasteReport(page: Page, text: string) {
+  await writeClipboard(page, text);
   await page.getByRole("button", { name: "報告を貼る" }).click();
   const field = page.getByRole("textbox", { name: /^エージェントの報告/ });
   await expect(field).toBeFocused();
-  await page.evaluate((text) => navigator.clipboard.writeText(text), text);
   await page.keyboard.press("ControlOrMeta+V");
   await expect(field).toHaveValue(text);
 }

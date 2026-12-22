@@ -8,7 +8,7 @@ import {
   createRootRoute,
 } from "@tanstack/react-router";
 import appCss from "example-shared/app.css?url";
-import "mini-design-review/client";
+import "@togana/mini-design-review/client";
 
 export const Route = createRootRoute({
   head: () => ({

@@ -52,12 +52,22 @@ export function isEnabled(options: DesignReviewOptions = {}): boolean {
  * - Apps with an index.html get the UI injected automatically.
  * - SSR frameworks (TanStack Start) add `import "@togana/mini-design-review/client"`
  *   to the root route or the client entry.
- * When disabled it does nothing and that import resolves to an empty module.
+ * When disabled, all it does is resolve that import to an empty module.
  */
 export function designReview(options: DesignReviewOptions = {}): Plugin[] {
-  if (!isEnabled(options))
-    return [{ name: "mini-design-review", apply: () => false }];
+  if (!isEnabled(options)) return [disabledPlugin()];
   return [sourcePlugin(options), runtimePlugin(options)];
+}
+
+// Without this, a server build leaves the client import in its output, and the
+// server then fails to start where devDependencies are not installed.
+function disabledPlugin(): Plugin {
+  return {
+    name: "mini-design-review:disabled",
+    enforce: "pre",
+    resolveId: (id) => (id === CLIENT_ID ? VIRTUAL_NOOP : null),
+    load: (id) => (id === VIRTUAL_NOOP ? "export {};" : null),
+  };
 }
 
 export function sourceFileOf(

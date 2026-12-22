@@ -38,15 +38,10 @@ const client = { environment: { config: { consumer: "client" } } };
 const server = { environment: { config: { consumer: "server" } } };
 
 describe("designReview()", () => {
-  test("is inert when disabled", () => {
+  test("leaves sources and index.html alone when disabled", () => {
     const plugins = designReview({ enabled: false });
     expect(
-      plugins.every((p) => (p.apply as () => boolean)() === false),
-    ).toBeTruthy();
-    expect(
-      plugins.every(
-        (p) => !p.transform && !p.resolveId && !p.transformIndexHtml,
-      ),
+      plugins.every((p) => !p.transform && !p.transformIndexHtml),
     ).toBeTruthy();
   });
 

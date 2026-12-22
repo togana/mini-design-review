@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.1.3](https://github.com/togana/mini-design-review/compare/v0.1.2...v0.1.3) - 2026-12-22
+
+- chore: package.json の homepage にデモの URL を設定 by @togana in https://github.com/togana/mini-design-review/pull/7
+- fix: 無効なビルドのサーバー側に client の import が残るのを直す by @togana in https://github.com/togana/mini-design-review/pull/9
+
 ## [v0.1.2](https://github.com/togana/mini-design-review/compare/v0.1.1...v0.1.2) - 2026-12-22
 
 - feat: vite-spa の例をリリース時に GitHub Pages へデモとして公開する by @togana in https://github.com/togana/mini-design-review/pull/5

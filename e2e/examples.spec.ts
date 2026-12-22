@@ -855,3 +855,53 @@ test("moves only once when the page drops the query", async ({ page }) => {
   await expect(thread).toBeVisible();
   expect(loads).toBe(2);
 });
+
+test.describe("by touch", () => {
+  test.skip(
+    ({ browserName }) => browserName === "firefox",
+    "Playwright cannot make Firefox a phone",
+  );
+  test.use({
+    viewport: { width: 390, height: 700 },
+    hasTouch: true,
+    isMobile: ({ browserName }, use) => use(browserName !== "firefox"),
+  });
+
+  test("comments, edits and deletes without a pointer to hover with", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await toolbar(page).getByRole("button", { name: "コメントを追加" }).tap();
+    const box = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+    await page.touchscreen.tap(box.x + 20, box.y + box.height / 2);
+    const hint = page.getByText("要素をタップしてコメント");
+    await expect(hint).toBeVisible();
+    // Under 16px, iOS zooms the page in when the field takes the focus.
+    await expect(commentBox(page)).toHaveCSS("font-size", "16px");
+    await commentBox(page).fill("余白");
+    await page.getByRole("button", { name: "コメント", exact: true }).tap();
+
+    const pin = page.getByRole("button", { name: "#1 余白", exact: true });
+    const thread = page.getByRole("dialog", { name: "#1" });
+    await expect(pin).toBeVisible();
+    if (!(await thread.isVisible())) await pin.tap();
+    const edit = thread.getByRole("button", { name: "編集" });
+    await expect(thread.locator(".actions")).toHaveCSS("opacity", "1");
+    for (const button of [edit, thread.getByRole("button", { name: "閉じる" })])
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+    await edit.tap();
+    await thread.getByRole("textbox", { name: "編集" }).fill("余白を広く");
+    await thread.getByRole("button", { name: "保存" }).tap();
+    await expect(thread.getByText("余白を広く")).toBeVisible();
+    // It all fits on the screen.
+    const card = (await thread.boundingBox())!;
+    expect(card.x).toBeGreaterThanOrEqual(0);
+    expect(card.x + card.width).toBeLessThanOrEqual(390);
+    // The list takes the place of the hint.
+    await toolbar(page).getByRole("button", { name: "コメント一覧" }).tap();
+    await expect(
+      page.getByRole("button", { name: "報告を貼る" }),
+    ).toBeVisible();
+    await expect(hint).toHaveCount(0);
+  });
+});

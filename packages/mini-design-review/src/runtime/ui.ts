@@ -15,7 +15,7 @@ import { type Place, keepInPlace } from "./place.js";
 import { buildPrompt, itemId } from "./prompt.js";
 import { readReport, type Verdict } from "./report.js";
 import { t } from "./text.js";
-import { CSS_TEXT, NARROW } from "./styles.js";
+import { CSS_TEXT, NARROW, TOUCH } from "./styles.js";
 import { SOURCE_ATTR } from "../source-attr.js";
 import type {
   ReviewAnchor,
@@ -340,8 +340,14 @@ export function createApp({
       );
     const open = pageThreads().filter((x) => !x.resolvedAt).length;
     const scope = state.scope === "page" ? t.thisPage : t.allPages;
+    const media = (query: string) => window.matchMedia?.(query).matches;
+    // On a narrow screen the inbox is right where the hint would be.
+    const hint =
+      state.mode === "comment" && !(state.inbox && media(NARROW))
+        ? h("div", { class: "hint" }, media(TOUCH) ? t.hintTouch : t.hint)
+        : "";
     el.dock.replaceChildren(
-      state.mode === "comment" ? h("div", { class: "hint" }, t.hint) : "",
+      hint,
       h(
         "div",
         { class: "toolbar", role: "toolbar" },

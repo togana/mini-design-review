@@ -88,6 +88,9 @@ test("pins a comment to the clicked element and copies its source position", asy
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toContain("> 見出しを大きくしたい");
   expect(prompt).toContain(`- file: ${headingPosition()}\n`);
+  // The card is a shared part, so this is where it is used.
+  const cards = page.locator(".cards");
+  expect(prompt).toContain(`\n- inside: ${await sourceOf(cards)}`);
   expect(prompt).toContain(`- text: "${title}"`);
 });
 
@@ -213,6 +216,36 @@ test("keeps its place among elements drawn from one line when that line moves", 
   await expectPinOn(pin, rows.nth(2));
   await expect(chip).toHaveAttribute("title", "rows.tsx:10:5");
   expect(await copyPrompt(page)).toContain("- file: rows.tsx:10:5\n");
+});
+
+test("tells the files around an element, nearest first", async ({ page }) => {
+  await page.goto("/");
+  const at = (file: string, inner: string) =>
+    `<div data-mdr-src="${file}">${inner}</div>`;
+  // A page passes the button to a card as its child, so its own file comes back.
+  const box = await setFixture(
+    page,
+    at(
+      "d.tsx:1:1",
+      at(
+        "page.tsx:9:3",
+        at(
+          "page.tsx:8:3",
+          at(
+            "card.tsx:2:5",
+            at(
+              "card.tsx:3:7",
+              '<button data-mdr-src="button.tsx:5:5"><i>保存</i></button>',
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await comment(page, box.locator("i"), "色を変える");
+  expect(await copyPrompt(page)).toMatch(
+    /- inside: card\.tsx:3:7, page\.tsx:8:3, d\.tsx:1:1\n/,
+  );
 });
 
 test("tells both positions when the match may be another element with the same text", async ({

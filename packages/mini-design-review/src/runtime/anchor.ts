@@ -70,15 +70,43 @@ const elementsAt = (loc: string) =>
 const indexAt = (source: { loc: string; el: Element }) =>
   Math.max(0, [...elementsAt(source.loc)].indexOf(source.el));
 
+const fileOf = (loc: string) => loc.replace(/:\d+:\d+$/, "");
+
+const INSIDE_MAX = 3;
+
+/**
+ * Where the elements around this one are written. A shared component is drawn
+ * inside what uses it, so this leads from its own file to the ones that do.
+ */
+function insideOf(source: { loc: string; el: Element }): string[] {
+  const inside: string[] = [];
+  let file = fileOf(source.loc);
+  for (
+    let outer = source.el.parentElement;
+    outer && inside.length < INSIDE_MAX;
+    outer = outer.parentElement
+  ) {
+    const loc = outer.getAttribute(SOURCE_ATTR);
+    if (!loc || fileOf(loc) === file) continue;
+    inside.push(loc);
+    file = fileOf(loc);
+  }
+  return inside;
+}
+
 function sourceOf(
   el: Element,
-): Pick<ReviewAnchor, "source" | "sourceDepth" | "sourceTag" | "sourceIndex"> {
+): Pick<
+  ReviewAnchor,
+  "source" | "sourceDepth" | "sourceTag" | "sourceIndex" | "inside"
+> {
   const source = findSource(el);
   return {
     source: source?.loc ?? null,
     sourceDepth: source?.depth ?? 0,
     sourceTag: source?.el.localName ?? null,
     sourceIndex: source ? indexAt(source) : 0,
+    inside: source ? insideOf(source) : [],
   };
 }
 
@@ -122,8 +150,6 @@ function isSame(anchor: ReviewAnchor, el: Element): boolean | null {
   if (anchor.label) return labelOf(el) === anchor.label;
   return anchor.id && stableId(anchor.id) ? true : null;
 }
-
-const fileOf = (loc: string) => loc.replace(/:\d+:\d+$/, "");
 
 /**
  * Looks for the element elsewhere in its source file. Elements drawn from one

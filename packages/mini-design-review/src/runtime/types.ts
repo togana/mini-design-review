@@ -20,6 +20,8 @@ export interface ReviewAnchor {
   sourceDepth: number;
   sourceTag: string | null;
   sourceIndex: number;
+  /** Source positions around `source`, nearest first: one for each change of file. */
+  inside?: string[];
   selector: string;
   tag: string;
   id: string | null;

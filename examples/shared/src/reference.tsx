@@ -12,6 +12,7 @@ const sample = (
 
 - id: mdr-mjq2k0x7a1b2c3
 - file: examples/shared/src/card.tsx:4:7
+- inside: examples/shared/src/guide.tsx:62:9
 - url: ${url}
 - selector: ${JSON.stringify(selector)}
 - text: "コンポーネントの中"
@@ -95,6 +96,8 @@ export function Reference({
         はコメントごとの名前で、エージェントとのやりとりで項目を指すのに使います。
         <code>file</code>{" "}
         はビルドのときに付けたソースの位置で、リポジトリのルートからのパスです。
+        <code>inside</code>{" "}
+        はその外側の要素の位置で、共通の部品をどこで使っているかが分かります。
         <code>selector</code> や <code>text</code>{" "}
         はページから読み取った参考情報です。
         <code>viewport</code>{" "}

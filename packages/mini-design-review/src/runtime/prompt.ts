@@ -76,6 +76,10 @@ export function buildPrompt(
           `- note: the clicked element has no source position; file is its nearest annotated ancestor (<${a.sourceTag ?? "?"}>, ${a.sourceDepth} level${a.sourceDepth === 1 ? "" : "s"} up)`,
         );
       }
+      if (Array.isArray(a.inside) && a.inside.length)
+        lines.push(
+          `- inside: ${a.inside.map((loc) => position(String(loc))).join(", ")}`,
+        );
     } else {
       lines.push(
         "- note: no source position was found for this element; locate it with the selector and text",
@@ -83,7 +87,7 @@ export function buildPrompt(
     }
     if (unsure?.has(thread.id))
       lines.push(
-        "- note: the page has changed since this comment was written; file and selector may point at another element, so check them against the text",
+        "- note: the page has changed since this comment was written; file, inside and selector may point at another element, so check them against the text",
       );
     const from = movedFrom?.get(thread.id);
     if (from)

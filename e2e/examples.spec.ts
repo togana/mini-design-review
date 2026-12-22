@@ -20,16 +20,6 @@ const test = base.extend<{ errors: string[] }>({
     },
     { auto: true },
   ],
-  // The UI lives in a closed shadow root, which locators cannot see into.
-  page: async ({ page }, use) => {
-    await page.addInitScript(() => {
-      const attachShadow = Element.prototype.attachShadow;
-      Element.prototype.attachShadow = function (init) {
-        return attachShadow.call(this, { ...init, mode: "open" });
-      };
-    });
-    await use(page);
-  },
 });
 
 const toolbar = (page: Page) =>
@@ -282,3 +272,298 @@ test("does not doubt a comment in the list after moving to its page", async ({
   await expect(list.getByText("別の要素かもしれません")).toHaveCount(0);
   await expect(list.getByText("要素が見つかりません")).toHaveCount(0);
 });
+
+const commentBox = (page: Page) =>
+  page.getByRole("textbox", { name: "コメントを追加…" });
+
+/** Comments on something that is open, the way a person would: C, click, type. */
+async function commentWithKeys(page: Page, target: Locator, text: string) {
+  await page.keyboard.press("c");
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(commentBox(page)).toBeFocused();
+  await page.keyboard.type(text);
+  await expect(commentBox(page)).toHaveValue(text);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const pin = page.getByRole("button", { name: `#1 ${text}`, exact: true });
+  await expectPinOn(pin, target);
+}
+
+// The ways UI libraries notice that something outside was used.
+for (const [how, types, capture] of [
+  ["pointerdown", ["pointerdown"], false],
+  ["captured presses and clicks", ["pointerdown", "mousedown", "click"], true],
+  ["releases", ["pointerup", "mouseup"], true],
+  ["focus moving out", ["focusin"], true],
+] as const) {
+  test(`comments inside a menu that closes on ${how}`, async ({ page }) => {
+    await page.goto("/");
+    const box = await setFixture(page, "<ul id=menu><li>項目</li></ul>");
+    await box.scrollIntoViewIfNeeded();
+    await page.evaluate(
+      ([types, capture]) => {
+        const menu = document.querySelector<HTMLElement>("#menu")!;
+        menu.tabIndex = -1;
+        menu.focus();
+        const close = (e: Event) => {
+          if (!menu.contains(e.target as Node)) menu.hidden = true;
+        };
+        for (const type of types)
+          document.addEventListener(type, close, capture);
+        menu.addEventListener("focusout", (e) => {
+          if (!menu.contains(e.relatedTarget as Node)) menu.hidden = true;
+        });
+      },
+      [types, capture] as const,
+    );
+    const item = box.getByText("項目");
+
+    await commentWithKeys(page, item, "余白");
+    await expect(item).toBeVisible();
+    // The app gets its focus back, so its own keys go on working.
+    await expect(page.locator("#menu")).toBeFocused();
+
+    await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "コメント一覧" }),
+    ).toBeVisible();
+    await expect(item).toBeVisible();
+    // Everywhere else is still outside.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(item).toBeHidden();
+  });
+}
+
+test("types into a comment on a dialog that keeps the focus inside", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const box = await setFixture(
+    page,
+    "<section id=trap><p>本文</p><button>閉じる</button></section>",
+  );
+  await box.scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const trap = document.querySelector("#trap")!;
+    const button = trap.querySelector("button")!;
+    button.focus();
+    document.addEventListener("focusin", (e) => {
+      if (!trap.contains(e.target as Node)) button.focus();
+    });
+    document.addEventListener("focusout", (e) => {
+      if (e.relatedTarget && !trap.contains(e.relatedTarget as Node))
+        button.focus();
+    });
+  });
+  await commentWithKeys(page, box.getByText("本文"), "文を短く");
+  await expect(box.getByRole("button")).toBeFocused();
+});
+
+test("comments inside modal dialogs, on the one opened last", async ({
+  page,
+}) => {
+  await page.goto("/");
+  // The second to open comes first in the page. `transform` and `overflow`
+  // would move and cut off what is drawn inside.
+  const style = "transform:translate(9px);overflow:hidden";
+  const box = await setFixture(
+    page,
+    `<dialog id=confirm style="${style}"><p>消しますか</p></dialog>
+     <dialog id=form style="${style};height:70vh"><p>名前を変える</p></dialog>`,
+  );
+  const show = (id: string) =>
+    page.evaluate(
+      (id) => document.querySelector<HTMLDialogElement>(id)!.showModal(),
+      id,
+    );
+  await show("#form");
+  await show("#confirm");
+  await commentWithKeys(page, box.getByText("消しますか"), "言い回し");
+
+  // Esc is for the review first, and for the dialog once that is put away.
+  const confirm = page.locator("#confirm");
+  await page.getByRole("button", { name: "#1 言い回し" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "#1" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(toolbar(page).getByRole("button").first()).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+
+  // The first dialog is still open, and then none is.
+  for (const close of ["#form", null]) {
+    await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+    const list = page.getByRole("dialog", { name: "コメント一覧" });
+    await expect(list).toBeVisible();
+    await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+    await expect(list).toBeHidden();
+    if (close)
+      await page.evaluate(
+        (id) => document.querySelector<HTMLDialogElement>(id)!.close(),
+        close,
+      );
+  }
+});
+
+test("keeps the toolbar when the app removes an open dialog", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await setFixture(page, "<dialog><p>本文</p></dialog>");
+  await page.evaluate(() =>
+    document.querySelector<HTMLDialogElement>("#fixture dialog")!.showModal(),
+  );
+  await setFixture(page, "");
+  await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "コメント一覧" }),
+  ).toBeVisible();
+});
+
+for (const kind of ["auto", "manual"]) {
+  test(`comments inside an open popover=${kind}`, async ({ page }) => {
+    await page.goto("/");
+    const box = await setFixture(
+      page,
+      `<div id=pop popover=${kind} style="padding:40px"><p>項目</p></div>`,
+    );
+    await page.evaluate(() =>
+      document.querySelector<HTMLElement>("#pop")!.showPopover(),
+    );
+    const item = box.getByText("項目");
+    await commentWithKeys(page, item, "余白");
+    await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+    await expect(item).toBeVisible();
+  });
+}
+
+test("drags the toolbar to a corner", async ({ page }) => {
+  await page.goto("/");
+  const at = (await toolbar(page).boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(60, 60, { steps: 4 });
+  await page.mouse.up();
+  await page.mouse.move(600, 300);
+  await expect(async () => {
+    const now = (await toolbar(page).boundingBox())!;
+    expect(now.x).toBeLessThan(20);
+    expect(now.y).toBeLessThan(20);
+    expect(now.y).toBeGreaterThan(10);
+  }).toPass({ timeout: 3000 });
+});
+
+test("lets the app see the end of a drag that is let go over the toolbar", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    for (const type of ["pointerup", "mouseup"])
+      document.addEventListener(type, () => {
+        document.body.dataset[type] = "seen";
+      });
+  });
+  const at = (await toolbar(page).boundingBox())!;
+  await page.mouse.move(300, 300);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width / 2, at.y + 5, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.locator("body")).toHaveAttribute("data-pointerup", "seen");
+  await expect(page.locator("body")).toHaveAttribute("data-mouseup", "seen");
+});
+
+test("does not close a dialog when a selection in the comment ends on its backdrop", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const box = await setFixture(page, "<dialog><p>本文</p></dialog>");
+  await page.evaluate(() => {
+    const dialog =
+      document.querySelector<HTMLDialogElement>("#fixture dialog")!;
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+    dialog.showModal();
+  });
+  await commentWithKeys(page, box.getByText("本文"), "余白");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "#1 余白" }).click();
+  const reply = page.getByRole("textbox", { name: "返信…" });
+  await reply.fill("選ぶ文字");
+  const field = (await reply.boundingBox())!;
+  await page.mouse.move(field.x + 60, field.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(20, 20, { steps: 3 });
+  await page.mouse.up();
+  await expect(box.getByText("本文")).toBeVisible();
+  await expect(reply).toHaveValue("選ぶ文字");
+});
+
+// How a menu is put away: taken out of the page, hidden, or by the browser.
+for (const how of ["removed", "hidden", "class", "dialog", "popover"]) {
+  test(`puts the pin away with what it is on, and back again (${how})`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const box = await setFixture(
+      page,
+      "<div><button id=open>開く</button><div id=slot></div></div>",
+    );
+    await box.scrollIntoViewIfNeeded();
+    await page.evaluate((how) => {
+      const slot = document.querySelector("#slot")!;
+      const tag = how === "dialog" ? "dialog" : "div";
+      const menu = document.createElement(tag);
+      menu.innerHTML = "<span>項目</span>";
+      // Right under the pointer that opens it, as a select's list is.
+      if (tag === "div" && how !== "popover")
+        menu.style.cssText = "position:absolute;margin:0";
+      const css = document.createElement("style");
+      css.textContent = ".away{display:none}";
+      document.head.append(css);
+      const set: Record<string, (open: boolean) => void> = {
+        removed: (open) => (open ? slot.append(menu) : menu.remove()),
+        hidden: (open) => (menu.hidden = !open),
+        class: (open) => menu.classList.toggle("away", !open),
+        dialog: (open) => {
+          const dialog = menu as HTMLDialogElement;
+          if (open) dialog.showModal();
+          else dialog.close();
+        },
+        popover: (open) => menu.togglePopover(open),
+      };
+      if (how === "popover") menu.popover = "manual";
+      if (how !== "removed") slot.append(menu);
+      if (how !== "dialog" && how !== "popover") set[how](false);
+      document
+        .querySelector("#open")!
+        .addEventListener("click", () => set[how](true));
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "x") set[how](false);
+      });
+    }, how);
+    const open = box.getByRole("button", { name: "開く" });
+    const item = box.getByText("項目");
+    await open.click();
+    await commentWithKeys(page, item, "余白");
+    await page.keyboard.press("Escape");
+
+    const pin = page.getByRole("button", { name: "#1 余白", exact: true });
+    await page.keyboard.press("x");
+    await expect(item).toBeHidden();
+    await expect(pin).toBeHidden();
+    await expect(
+      toolbar(page).getByRole("button", { name: "コメント一覧" }),
+    ).toHaveText("1");
+
+    await open.click();
+    await expect(item).toBeVisible();
+    await expectPinOn(pin, item);
+  });
+}

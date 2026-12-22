@@ -11,7 +11,7 @@
 # tagpr は 自分用の GitHub App のトークンで動かす。GITHUB_TOKEN で作ったリリース PR では
 # check が承認待ちで止まるが、App のトークンなら PR の check がふつうに動く。
 #
-# 使う variables と secrets（README の「リリース」を参照）:
+# 使う variables と secrets:
 #   TAGPR_APP_CLIENT_ID    tagpr 用の GitHub App の Client ID（variables）
 #   TAGPR_APP_PRIVATE_KEY  その App の秘密鍵（.pem の中身）
 name: release

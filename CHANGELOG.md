@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.2.1](https://github.com/togana/mini-design-review/compare/v0.2.0...v0.2.1) - 2026-12-22
+
+- chore: Dependabot の npm の待ち時間を 24 時間にする by @togana in https://github.com/togana/mini-design-review/pull/12
+- chore: bump vite from 8.4.4 to 8.4.5 in the npm group by @dependabot[bot] in https://github.com/togana/mini-design-review/pull/14
+
 ## [v0.2.0](https://github.com/togana/mini-design-review/compare/v0.1.3...v0.2.0) - 2026-12-22
 
 - feat: Next.js 16.3 以降で使える withDesignReview を追加 by @togana in https://github.com/togana/mini-design-review/pull/10

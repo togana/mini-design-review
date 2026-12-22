@@ -1,6 +1,6 @@
 {
   "name": "@togana/mini-design-review",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Design review comments on real pages: click an element, leave a comment, copy everything as a prompt with source file:line:column. Vite plugin (SPA and TanStack Start) and Next.js config wrapper, plus an in-page comment UI.",
   "license": "MIT",
   "homepage": "https://togana.github.io/mini-design-review/",

@@ -1,17 +1,21 @@
 import { execFile } from "node:child_process";
 import {
+  cpSync,
   globSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { build, type Plugin, type Rolldown } from "vite";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { annotateJsx } from "../src/annotate.js";
+import { designReview } from "../src/vite.js";
 
 const packageDir = fileURLToPath(new URL("..", import.meta.url));
 const repo = path.join(packageDir, "../..");
@@ -103,4 +107,52 @@ describe.each([
       hasRuntime: false,
     });
   });
+});
+
+// The examples link the package from the workspace, and Vite always bundles
+// linked packages. Installed from npm it is a real directory in node_modules,
+// which a server build leaves as an import. That import breaks a server
+// deployed without its devDependencies.
+describe("server build of an app that installed the package from npm", () => {
+  let app: string;
+  beforeAll(() => {
+    app = realpathSync(mkdtempSync(path.join(os.tmpdir(), "mdr-npm-")));
+    const installed = path.join(app, "node_modules/@togana/mini-design-review");
+    for (const name of ["package.json", "dist"]) {
+      cpSync(path.join(packageDir, name), path.join(installed, name), {
+        recursive: true,
+      });
+    }
+    writeFileSync(
+      path.join(app, "entry.js"),
+      'import "@togana/mini-design-review/client";\nexport const ok = true;\n',
+    );
+  });
+  afterAll(() => rmSync(app, { recursive: true, force: true }));
+
+  const serverImports = async (plugins: Plugin[]) => {
+    const { output } = (await build({
+      root: app,
+      configFile: false,
+      logLevel: "silent",
+      plugins,
+      build: { ssr: "entry.js", write: false },
+    })) as Rolldown.RolldownOutput;
+    return output.flatMap((file) =>
+      file.type === "chunk" ? file.imports : [],
+    );
+  };
+
+  test("keeps the client import without the plugin", async () => {
+    expect(await serverImports([])).toStrictEqual([
+      "@togana/mini-design-review/client",
+    ]);
+  });
+
+  test.each([true, false])(
+    "drops the client import with enabled: %s",
+    async (enabled) => {
+      expect(await serverImports(designReview({ enabled }))).toStrictEqual([]);
+    },
+  );
 });

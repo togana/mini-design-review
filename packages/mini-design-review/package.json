@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "description": "Design review comments on real pages: click an element, leave a comment, copy everything as a prompt with source file:line:column. Vite plugin (SPA and TanStack Start) plus an in-page comment UI.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/togana/mini-design-review.git",
+    "directory": "packages/mini-design-review"
+  },
   "type": "module",
   "exports": {
     "./vite": {

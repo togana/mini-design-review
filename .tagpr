@@ -1,0 +1,11 @@
+# tagpr の設定。main に push するたびに、次のリリースの PR を作り直す。
+# PR をマージするとタグを打ち、.github/workflows/release.yml の後半が npm に公開する。
+[tagpr]
+	vPrefix = true
+	releaseBranch = main
+	versionFile = packages/mini-design-review/package.json
+	# 上げ方は、リリース PR に tagpr:minor か tagpr:major のラベルを付ける（付けなければパッチ）。
+	release = true
+	changelog = true
+	# コミットメッセージのルール（.claude/rules/commit-message.md）に合わせる
+	commitPrefix = "chore:"

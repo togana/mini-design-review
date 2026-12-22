@@ -31,7 +31,7 @@ export function resolveRoot(
 export function toSourcePath(
   file: string,
   root: string,
-  p: path.PlatformPath = path,
+  p: typeof path = path,
 ): string | null {
   const rel = p.relative(root, file);
   if (

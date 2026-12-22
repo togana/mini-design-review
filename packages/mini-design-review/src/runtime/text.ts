@@ -52,6 +52,7 @@ export const t = {
     unknown: "読み取れません",
   },
   detached: "要素が見つかりません",
+  noQuery: "クエリなしの URL",
   noSource: "ソース位置なし",
   unsure: "別の要素かもしれません",
   unsureNote: (text: string) =>

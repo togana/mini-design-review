@@ -101,6 +101,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
 .num.resolved { background: var(--ok); }
 .snippet { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .sub { grid-column: 2; display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--muted); font-size: 12px; }
+.sub .query { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub .warn { color: var(--danger); }
 .sub .mono { font: 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .empty { padding: 36px 20px; text-align: center; color: var(--muted); }

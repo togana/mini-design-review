@@ -12,7 +12,7 @@ preview 環境の画面に直接コメントを残し、ソース位置つきの
 ## セットアップ
 
 ```bash
-npm install -D mini-design-review
+npm install -D @togana/mini-design-review
 ```
 
 有効にするのは preview ビルドだけにします。`enabled` を渡さない場合は、環境変数 `MINI_DESIGN_REVIEW=1` のときだけ有効です。無効のときは属性も UI も出力に含まれません。
@@ -23,7 +23,7 @@ npm install -D mini-design-review
 // vite.config.ts
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { designReview } from 'mini-design-review/vite'
+import { designReview } from '@togana/mini-design-review/vite'
 
 export default defineConfig({
   plugins: [designReview(), react()],
@@ -39,7 +39,7 @@ UI は `index.html` に自動で差し込まれます。アプリ側のコード
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { defineConfig } from 'vite'
 import viteReact from '@vitejs/plugin-react'
-import { designReview } from 'mini-design-review/vite'
+import { designReview } from '@togana/mini-design-review/vite'
 
 export default defineConfig({
   plugins: [designReview(), tanstackStart(), viteReact()],
@@ -50,7 +50,7 @@ export default defineConfig({
 
 ```tsx
 // src/routes/__root.tsx
-import 'mini-design-review/client'
+import '@togana/mini-design-review/client'
 ```
 
 この import は、プラグインが有効なブラウザ側ビルドでだけ UI に置き換わります。サーバー側と、プラグインが無効なビルドでは空のモジュールです。
@@ -156,7 +156,7 @@ mini-task を使う場合の例です。使う側のリポジトリで `mini-tas
 **ビルド側** `designReview()` は 2 つのプラグインを返します。
 
 - `mini-design-review:source` は `transform` フック (`order: 'pre'`) で、JSX の HTML 要素に `data-mdr-src="<相対パス>:<行>:<列>"` を足します。ほかのどのプラグインよりも先に動くので、行と列は元のファイルのままです。
-- `mini-design-review:runtime` は UI を読み込ませます。`index.html` へのスクリプト差し込みと、`mini-design-review/client` の置き換えを行います。
+- `mini-design-review:runtime` は UI を読み込ませます。`index.html` へのスクリプト差し込みと、`@togana/mini-design-review/client` の置き換えを行います。
 
 JSX の解析には Vite 8 に同梱されているパーサー (`vite` の `parseSync`) を使います。パーサーを別に入れないので、依存は `magic-string` だけです。
 
@@ -171,7 +171,7 @@ TanStack Router はルートファイルの `component` を `routes/about.tsx?ts
 既定の保存先は localStorage です。同じ形のオブジェクトを渡すと、自前の API などに保存できます。
 
 ```ts
-import { start } from 'mini-design-review/runtime'
+import { start } from '@togana/mini-design-review/runtime'
 
 start({
   store: {
@@ -182,14 +182,14 @@ start({
 })
 ```
 
-この場合は `mini-design-review/client` の代わりに自分で `start()` を呼びます。本番ビルドに入れないための条件分岐は自分で書いてください。
+この場合は `@togana/mini-design-review/client` の代わりに自分で `start()` を呼びます。本番ビルドに入れないための条件分岐は自分で書いてください。
 
 ## 制限
 
 - コメントはブラウザごと、オリジンごとに保存されます。ほかの人とは共有されません。デプロイごとに URL が変わる preview では、URL ごとに別のコメントになります。共有するときはプロンプトをコピーして渡します。
 - 位置が付くのは、`root` の中にある JSX / TSX の HTML 要素です。`node_modules` のコンポーネントが描画した要素は、位置のある最も近い祖先の位置になり、プロンプトにその旨が書かれます。
 - 有効なビルドの HTML には、ソースの相対パスが属性として含まれます。公開する本番ビルドでは無効にしてください。
-- Vite 8 専用です。動作を確認したのは Vite 8、TanStack Start 1.170、React 19 の組み合わせです。`mini-design-review/annotate` を単体で使う場合も、同じ場所に `vite` が入っている必要があります。
+- Vite 8 専用です。動作を確認したのは Vite 8、TanStack Start 1.170、React 19 の組み合わせです。`@togana/mini-design-review/annotate` を単体で使う場合も、同じ場所に `vite` が入っている必要があります。
 
 ## 開発
 

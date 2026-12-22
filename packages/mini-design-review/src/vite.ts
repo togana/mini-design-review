@@ -18,7 +18,7 @@ export interface DesignReviewOptions {
   shortcuts?: boolean;
 }
 
-const CLIENT_ID = "mini-design-review/client";
+const CLIENT_ID = "@togana/mini-design-review/client";
 const HTML_URL = "/@mini-design-review/client";
 const VIRTUAL_CLIENT = "\0mini-design-review:client";
 const VIRTUAL_NOOP = "\0mini-design-review:noop";
@@ -50,7 +50,7 @@ export function isEnabled(options: DesignReviewOptions = {}): boolean {
 /**
  * Source annotation plus the in-page comment UI.
  * - Apps with an index.html get the UI injected automatically.
- * - SSR frameworks (TanStack Start) add `import "mini-design-review/client"`
+ * - SSR frameworks (TanStack Start) add `import "@togana/mini-design-review/client"`
  *   to the root route or the client entry.
  * When disabled it does nothing and that import resolves to an empty module.
  */

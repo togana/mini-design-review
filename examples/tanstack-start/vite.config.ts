@@ -1,7 +1,7 @@
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { defineConfig } from "vite";
 import viteReact from "@vitejs/plugin-react";
-import { designReview } from "mini-design-review/vite";
+import { designReview } from "@togana/mini-design-review/vite";
 
 export default defineConfig({
   resolve: {

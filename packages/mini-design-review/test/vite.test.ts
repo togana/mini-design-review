@@ -251,9 +251,12 @@ describe("runtime plugin", () => {
     const plugin = runtime();
     const inBrowser = plugin.resolveId.call(
       client,
-      "mini-design-review/client",
+      "@togana/mini-design-review/client",
     );
-    const onServer = plugin.resolveId.call(server, "mini-design-review/client");
+    const onServer = plugin.resolveId.call(
+      server,
+      "@togana/mini-design-review/client",
+    );
     expect(inBrowser).not.toBe(onServer);
     expect(plugin.load(onServer)).toBe("export {};");
     const code = plugin.load(inBrowser);
@@ -271,7 +274,7 @@ describe("runtime plugin", () => {
       "mini-design-review:runtime",
     );
     const code = plugin.load(
-      plugin.resolveId.call(client, "mini-design-review/client"),
+      plugin.resolveId.call(client, "@togana/mini-design-review/client"),
     );
     expect(code).toMatch(/m\.start\(\{"storageKey":"k","shortcuts":false\}\)/);
   });

@@ -1,7 +1,7 @@
 # mini-design-review (workspace)
 
 - `packages/mini-design-review` — パッケージ本体。使い方は [README](packages/mini-design-review/README.md)
-- `examples/vite-spa` — index.html のある Vite + React の例
+- `examples/vite-spa` — index.html のある Vite + React の例。[デモ](https://togana.github.io/mini-design-review/)として、リリースのたびに GitHub Pages に公開される
 - `examples/tanstack-start` — TanStack Start (SSR) の例
 - `examples/shared` — 両方の例が表示するページ（使い方、早見表）とスタイル。ここを直すと両方の例に反映される
 
@@ -22,6 +22,7 @@ pnpm install
 | パッケージと両方の例をビルド | `mise run build` | `pnpm --filter "{./examples/*}..." run build` |
 | TanStack Start の例 (:3000) | `mise run dev:start` | `pnpm --filter example-tanstack-start run dev` |
 | Vite SPA の例 (:5173) | `mise run dev:spa` | `pnpm --filter example-vite-spa run dev` |
+| GitHub Pages に置くデモをビルド | `mise run build-pages` | — |
 | 整形する | `mise run format` | `pnpm exec prettier --write .` |
 | 整形の検査 | `mise run check:format` | `pnpm exec prettier --check .` |
 | 型の検査 | `mise run check:types` | `pnpm -r run typecheck` |

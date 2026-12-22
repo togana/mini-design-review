@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="GitHub Pages に置くデモ（Vite SPA の例）をビルドする"
+set -euo pipefail
+
+# 公開先は https://togana.github.io/mini-design-review/
+pnpm --filter mini-design-review run build
+pnpm --filter example-vite-spa run build --base=/mini-design-review/
+
+# Pages には SPA 用の fallback がないので、/reference で返すファイルを置く
+cd examples/vite-spa/dist
+cp index.html reference.html

@@ -14,16 +14,17 @@ const page = readFileSync(
 describe("the sample prompt on the reference page", () => {
   test("is what buildPrompt() writes, minus the note for the agent", () => {
     const [, template] = /const sample = \([^)]*\) => `([^`]*)`;/.exec(page)!;
-    const url = "http://localhost:5173/";
+    const url = "http://localhost:5173/demo/";
     const selector = "body > main > article:nth-of-type(1) > h3";
     const shown = template
+      .replace("${new URL(url).pathname}", () => new URL(url).pathname)
       .replace("${url}", () => url)
       .replace("${JSON.stringify(selector)}", () => JSON.stringify(selector));
     expect(shown).not.toContain("${");
 
     const thread: ReviewThread = {
       id: "mjq2k0x7a1b2c3",
-      path: "/",
+      path: "/demo/",
       createdAt: 1,
       resolvedAt: null,
       viewport: { w: 1024, h: 768 },

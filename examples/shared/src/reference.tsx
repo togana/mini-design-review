@@ -6,7 +6,7 @@ const sample = (
   selector: string,
 ) => `# デザインレビューのフィードバック (1 件)
 
-## 1. <h3> on /
+## 1. <h3> on ${new URL(url).pathname}
 
 > 見出しをもう少し大きくしたい
 

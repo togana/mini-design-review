@@ -7,7 +7,7 @@ export const NARROW = "(max-width: 640px)";
 export const CSS_TEXT = `
 :host {
   --bg: #fff; --fg: #171717; --muted: #6b7280; --line: rgba(0,0,0,.1); --hover: rgba(0,0,0,.06);
-  --field: #f5f5f5; --accent: #2563eb; --accent-fg: #fff; --danger: #dc2626; --warn: #b45309; --ok: #16a34a;
+  --field: #f5f5f5; --accent: #2563eb; --accent-fg: #fff; --danger: #dc2626; --warn: #b45309; --ok: #16a34a; --ok-fill: #15803d;
   --shadow: 0 0 0 1px rgba(0,0,0,.08), 0 8px 30px rgba(0,0,0,.16);
 }
 @media (prefers-color-scheme: dark) {
@@ -109,6 +109,15 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
 .foot-row { display: flex; align-items: center; gap: 8px; }
 .foot-row .btn.primary { flex: 1; padding: 7px 10px; font-size: 13px; }
 
+.report-in { display: grid; gap: 8px; padding: 4px 12px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.report-in textarea { height: 112px; overflow-y: auto; font-size: 13px; }
+.report-in p { margin: 0; }
+.check { grid-template-columns: 18px 1fr; }
+.check .box { width: 18px; height: 18px; margin-top: 1px; display: grid; place-items: center; border: 1.5px solid var(--muted); border-radius: 5px; color: transparent; }
+.check .box svg { width: 12px; height: 12px; stroke-width: 3; }
+.check[aria-checked="true"] .box { background: var(--ok-fill); border-color: var(--ok-fill); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; }
+
 .dock { position: fixed; z-index: 6; display: grid; gap: 8px; pointer-events: none; user-select: none; -webkit-user-select: none; }
 [data-slot^="top"] .dock { top: 16px; }
 [data-slot^="bottom"] .dock { bottom: 16px; }
@@ -141,6 +150,8 @@ textarea::placeholder, input::placeholder { color: var(--muted); }
   .inbox .segment .tab { padding: 5px 12px; }
   .inbox .icon-btn { width: 36px; height: 36px; }
   .item { grid-template-columns: 28px 1fr; gap: 2px 12px; padding: 12px 14px; }
+  .check { grid-template-columns: 18px 1fr; }
+  .report-in textarea { height: 64px; }
   .num { width: 26px; height: 26px; font-size: 12px; }
   .snippet { -webkit-line-clamp: 3; }
   .sub, .page-head { font-size: 13px; }

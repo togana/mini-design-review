@@ -600,3 +600,155 @@ for (const how of ["removed", "hidden", "class", "dialog", "popover"]) {
     await expectPinOn(pin, item);
   });
 }
+
+const reportPanel = (page: Page) =>
+  page.getByRole("dialog", { name: "報告から解決済みにする" });
+
+/** Ids as the copied prompt gives them, by comment. */
+async function idsByComment(page: Page): Promise<Record<string, string>> {
+  await toolbar(page)
+    .getByRole("button", { name: /^プロンプトをコピー/ })
+    .click();
+  await expect(page.getByText("プロンプトとしてコピーしました")).toBeVisible();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  return Object.fromEntries(
+    [...prompt.matchAll(/^> (.+)\n\n- id: (mdr-\S+)$/gm)].map((x) => [
+      x[1],
+      x[2],
+    ]),
+  );
+}
+
+/** Pastes the way a person does, so that the app could hear of it too. */
+async function pasteReport(page: Page, text: string) {
+  await page.getByRole("button", { name: "報告を貼る" }).click();
+  const field = page.getByRole("textbox", { name: /^エージェントの報告/ });
+  await expect(field).toBeFocused();
+  await page.evaluate((text) => navigator.clipboard.writeText(text), text);
+  await page.keyboard.press("ControlOrMeta+V");
+  await expect(field).toHaveValue(text);
+}
+
+/** Saves copies of the page's one comment, as `texts`, the last on another page. */
+async function saveComments(page: Page, texts: string[]) {
+  await page.evaluate((texts) => {
+    const key = Object.keys(localStorage).find((key) =>
+      localStorage.getItem(key)!.includes('"anchor"'),
+    )!;
+    const [thread] = JSON.parse(localStorage.getItem(key)!);
+    const threads = texts.map((text, i) => ({
+      ...thread,
+      id: `t${i}`,
+      createdAt: thread.createdAt + i,
+      path: i === texts.length - 1 ? "/reference" : thread.path,
+      comments: [{ ...thread.comments[0], id: `c${i}`, text }],
+    }));
+    localStorage.setItem(key, JSON.stringify(threads));
+  }, texts);
+  await page.reload();
+  await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+}
+
+test("resolves what a pasted report says is fixed, and only that", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() =>
+    document.addEventListener(
+      "paste",
+      () => (document.body.dataset.paste = "seen"),
+      true,
+    ),
+  );
+  await comment(page, page.getByRole("heading", { level: 1 }), "見出し");
+  await saveComments(page, ["余白", "色", "言い回し", "別のページ"]);
+  // The list shows this page, but a report is about all of them.
+  await page.getByRole("button", { name: "すべて", exact: true }).click();
+  const id = await idsByComment(page);
+  await page.getByRole("button", { name: "このページ" }).click();
+  await pasteReport(
+    page,
+    `終わりました。\n\n直した: ${id["余白"]}, ${id["別のページ"]}, mdr-gone\n残した: ${id["色"]} (案が 2 つある)\n\n${id["言い回し"]} も見ました。`,
+  );
+  await expect(page.locator("body")).not.toHaveAttribute("data-paste");
+
+  const panel = reportPanel(page);
+  const row = (text: string) => panel.getByRole("checkbox", { name: text });
+  await expect(panel.getByRole("checkbox")).toHaveCount(4);
+  await expect(row("余白")).toBeChecked();
+  await expect(row("別のページ")).toBeChecked();
+  await expect(row("色")).not.toBeChecked();
+  await expect(row("言い回し")).not.toBeChecked();
+  await expect(panel.getByText("1 件はこのブラウザにありません")).toBeVisible();
+
+  // By mouse and by keyboard.
+  await row("言い回し").click();
+  await expect(row("言い回し")).toBeChecked();
+  await row("余白").focus();
+  await page.keyboard.press("Space");
+  await expect(row("余白")).not.toBeChecked();
+  await expect(row("余白")).toBeFocused();
+
+  await panel.getByRole("button", { name: "2 件を解決済みにする" }).click();
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: "すべて", exact: true }).click();
+  const list = page.getByRole("dialog", { name: "コメント一覧" });
+  await expect(list.getByRole("button", { name: "未解決 2" })).toBeVisible();
+  await list.getByRole("button", { name: "解決済み 2" }).click();
+  await expect(list.getByText("言い回し")).toBeVisible();
+  await expect(list.getByText("別のページ", { exact: true })).toBeVisible();
+});
+
+test("keeps the pasted report while the page and the comments change", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await comment(page, page.getByRole("heading", { level: 1 }), "見出し");
+  await saveComments(page, ["余白", "色", "別のページ"]);
+  const text = "直した: mdr-t0\n残した: mdr-t1";
+  await pasteReport(page, text);
+  const panel = reportPanel(page);
+  await panel.getByRole("checkbox", { name: "色" }).click();
+  const field = panel.getByRole("textbox");
+  await field.focus();
+
+  await setFixture(page, '<p data-mdr-src="new.tsx:1:1">直した所</p>');
+  // Another tab resolves the first one.
+  const other = await context.newPage();
+  await other.goto("/");
+  // The copies' pins are on top of each other, so by keyboard.
+  await toolbar(other).waitFor();
+  await other.keyboard.press("j");
+  await other.getByRole("button", { name: "解決済みにする" }).click();
+  await expect(panel.getByRole("checkbox")).toHaveCount(1);
+  await expect(panel.getByRole("checkbox", { name: "色" })).toBeChecked();
+  await expect(panel.getByText("1 件はもう解決済みです")).toBeVisible();
+  await expect(field).toHaveValue(text);
+  await expect(field).toBeFocused();
+
+  // Esc goes back to the list, and then closes that.
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  const list = page.getByRole("dialog", { name: "コメント一覧" });
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+});
+
+test("takes a report over an open dialog", async ({ page }) => {
+  await page.goto("/");
+  const box = await setFixture(page, "<dialog><p>本文</p></dialog>");
+  await page.evaluate(() =>
+    document.querySelector<HTMLDialogElement>("#fixture dialog")!.showModal(),
+  );
+  await commentWithKeys(page, box.getByText("本文"), "余白");
+  const id = await idsByComment(page);
+  await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+  await pasteReport(page, `直した: ${id["余白"]}`);
+  await reportPanel(page)
+    .getByRole("button", { name: "1 件を解決済みにする" })
+    .click();
+  await expect(page.getByText("1 件を解決済みにしました")).toBeVisible();
+  await expect(box.getByText("本文")).toBeVisible();
+});

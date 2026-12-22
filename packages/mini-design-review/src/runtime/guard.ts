@@ -17,6 +17,9 @@ const HIDDEN = [
   "keydown",
   "keyup",
   "keypress",
+  "paste",
+  "copy",
+  "cut",
 ] as const;
 /** Of those, the ones the UI itself listens to. */
 const PASSED_ON = new Set(["pointerdown", "pointerup", "click", "keydown"]);

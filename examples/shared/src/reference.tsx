@@ -81,7 +81,9 @@ export function Reference({
             <th scope="row">
               <kbd>Esc</kbd>
             </th>
-            <td>開いているコメント、コメントモード、一覧の順に閉じる</td>
+            <td>
+              開いているコメント、コメントモード、報告を貼る画面、一覧の順に閉じる
+            </td>
           </tr>
         </tbody>
       </table>
@@ -93,7 +95,7 @@ export function Reference({
       <pre className="sample">{sample(url, selector)}</pre>
       <p className="note">
         <code>id</code>{" "}
-        はコメントごとの名前で、エージェントとのやりとりで項目を指すのに使います。
+        はコメントごとの名前で、エージェントとのやりとりで項目を指すのに使います。一覧の「報告を貼る」も、この名前でコメントを探します。
         <code>file</code>{" "}
         はビルドのときに付けたソースの位置で、リポジトリのルートからのパスです。
         <code>inside</code>{" "}

@@ -34,6 +34,23 @@ export const t = {
   idTitle: (id: string) => `プロンプトでの ID: ${id} (クリックでコピー)`,
   idCopied: "ID をコピーしました",
   clearResolved: "解決済みを削除",
+  report: "報告を貼る",
+  reportTitle: "報告から解決済みにする",
+  reportPlaceholder: "エージェントの報告を貼り付け…",
+  reportHint:
+    "報告の中の mdr-... を探して、直したと書かれたコメントに印を付けます。",
+  reportNoIds: "mdr-... の id が見つかりません。",
+  reportDone: (n: number) => `${n} 件はもう解決済みです。`,
+  reportMissing: (n: number) => `${n} 件はこのブラウザにありません。`,
+  reportWrongPlace:
+    "コメントは URL のオリジンごとに保存されます。コメントを付けた URL で開いてください。",
+  reportResolve: (n: number) => `${n} 件を解決済みにする`,
+  reportResolved: (n: number) => `${n} 件を解決済みにしました`,
+  verdicts: {
+    fixed: "直した",
+    left: "残した・未確認",
+    unknown: "読み取れません",
+  },
   detached: "要素が見つかりません",
   noSource: "ソース位置なし",
   unsure: "別の要素かもしれません",
@@ -48,6 +65,9 @@ export const t = {
   promptIntro:
     "preview 上で集めたデザインフィードバックです。各項目のコメントに従って修正してください。\n" +
     "作業の記録や報告では、各項目をその `id` で指してください。\n" +
+    "報告の最後には、次の 2 行を付けてください。直りを確かめていない項目は「残した」に入れてください。\n" +
+    "直した: mdr-..., mdr-...\n" +
+    "残した: mdr-... (理由)\n" +
     "`file` はビルド時に付けたソース位置 (リポジトリのルートからの相対パス:行:列) です。\n" +
     "`inside` は、その外側にある要素のソース位置を、ファイルが変わるごとに近い順で並べたものです。" +
     "`file` がほかの画面でも使う部品なら、部品そのものを直すか、使っている側だけを直すかを、これを見て決めてください。\n" +

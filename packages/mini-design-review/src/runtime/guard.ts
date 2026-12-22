@@ -33,16 +33,37 @@ const byUser = new WeakSet<Event>();
 /** `isTrusted` for the copies: whether the original came from the user. */
 export const isByUser = (e: Event) => byUser.has(e);
 
+/** What the UI reads of a key. `keyCode` is what tells an IME's keys. */
+const KEY_FIELDS = [
+  "key",
+  "code",
+  "keyCode",
+  "altKey",
+  "ctrlKey",
+  "metaKey",
+  "shiftKey",
+  "repeat",
+  "isComposing",
+] as const;
+
 function copyOf(e: Event): Event {
-  const Kind = e.constructor as new (type: string, init: EventInit) => Event;
-  // An event has every field its own constructor reads.
-  const init = new Proxy(e, {
-    get: (from, key) => (key === "composed" ? false : from[key as keyof Event]),
-  });
-  const copy = new Kind(e.type, init);
-  // Not a field of KeyboardEventInit, but it is what tells an IME's keys.
-  if (e instanceof KeyboardEvent)
-    Object.defineProperty(copy, "keyCode", { value: e.keyCode });
+  let copy: Event;
+  if (e instanceof KeyboardEvent) {
+    // Not a KeyboardEvent: Firefox makes each of those composed, whatever it is
+    // told, so the copy would come back here and be copied without end.
+    const { bubbles, cancelable } = e;
+    copy = new Event(e.type, { bubbles, cancelable });
+    for (const key of KEY_FIELDS)
+      Object.defineProperty(copy, key, { value: e[key] });
+  } else {
+    const Kind = e.constructor as new (type: string, init: EventInit) => Event;
+    // An event has every field its own constructor reads.
+    const init = new Proxy(e, {
+      get: (from, key) =>
+        key === "composed" ? false : from[key as keyof Event],
+    });
+    copy = new Kind(e.type, init);
+  }
   if (e.isTrusted) byUser.add(copy);
   return copy;
 }

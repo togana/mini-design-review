@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.3.3](https://github.com/togana/mini-design-review/compare/v0.3.2...v0.3.3) - 2026-12-23
+
+- chore: bump oxc-parser from 0.163.0 to 0.164.0 in the npm group by @dependabot[bot] in https://github.com/togana/mini-design-review/pull/32
+
 ## [v0.3.2](https://github.com/togana/mini-design-review/compare/v0.3.1...v0.3.2) - 2026-12-23
 
 - chore: CI のブラウザのテストを Playwright の公式イメージで動かす by @togana in https://github.com/togana/mini-design-review/pull/27

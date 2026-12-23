@@ -876,7 +876,13 @@ export function createApp({
           JSON.stringify({ id: thread.id, ts: Date.now() }),
         );
       } catch {}
-      location.assign(thread.path + (thread.search ?? ""));
+      // Set part by part, so that no saved path can lead to another site or run
+      // as a script.
+      const url = new URL(location.href);
+      url.pathname = thread.path;
+      url.search = thread.search ?? "";
+      url.hash = "";
+      location.assign(url);
       return;
     }
     revealThread(thread);

@@ -2,7 +2,7 @@
 #
 #   1. main に push すると、tagpr が次のリリースの PR を作る（作ってあれば更新する）。
 #   2. その PR をマージすると、tagpr がタグを打ち、GitHub のリリースを作る。
-#   3. 続けて、そのタグの中身をテストして npm に公開する。
+#   3. 続けて、そのタグの中身をテストし、ビルドして npm に公開する。
 #   4. npm に公開できたら、同じタグのデモを GitHub Pages に公開する。
 #
 # npm のトークンは置かない。npm の Trusted Publishing が、このファイル名（release.yml）の workflow から
@@ -58,14 +58,36 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
-  publish:
+  # npm に公開できるのは id-token を持つジョブだけなので、依存のコードはそのジョブで動かさない。
+  # テスト、ビルド、公開を分け、公開のジョブはビルドした dist を受け取るだけにする。
+  # テストとビルドも分けて、テストの依存が公開するものを書き換えられないようにする。
+  test:
     needs: tagpr
     if: ${{ !cancelled() && !failure() && (needs.tagpr.outputs.tag != '' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write # npm の Trusted Publishing に要る
+    env:
+      TAG: ${{ needs.tagpr.outputs.tag || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: テスト
+        run: mise run test
+
+  build:
+    needs: tagpr
+    if: ${{ !cancelled() && !failure() && (needs.tagpr.outputs.tag != '' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       TAG: ${{ needs.tagpr.outputs.tag || inputs.tag }}
     steps:
@@ -79,6 +101,36 @@ jobs:
         with:
           cache: false
 
+      # パッケージの prepare が dist を作る
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: packages/mini-design-review/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [tagpr, test, build]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # npm の Trusted Publishing に要る
+    env:
+      TAG: ${{ needs.tagpr.outputs.tag || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+
       - name: タグと package.json の版がそろっているか確かめる
         run: |
           version="$(node -p "require('./packages/mini-design-review/package.json').version")"
@@ -87,15 +139,17 @@ jobs:
             exit 1
           fi
 
-      - run: pnpm install --frozen-lockfile
-
-      - name: テスト
-        run: mise run test
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: packages/mini-design-review/dist
 
       # --filter を付けた publish は、npm にもうある版を飛ばすので、やり直しても失敗しない。
+      # tarball を渡すと飛ばさずに送るので、dist を置いてここで梱包する。
+      # 依存を入れていないので、prepare（ビルド）などのスクリプトは動かさない。
       # タグを checkout していてブランチがないので、pnpm のブランチの検査は外す
       - name: npm に公開する
-        run: pnpm --filter @togana/mini-design-review publish --no-git-checks
+        run: pnpm --filter @togana/mini-design-review publish --no-git-checks --ignore-scripts
 
   # デモ（Vite SPA の例）を https://togana.github.io/mini-design-review/ に出す。
   # 依存のスクリプトが動くジョブに id-token を渡すと、この workflow を信頼している npm に公開できて

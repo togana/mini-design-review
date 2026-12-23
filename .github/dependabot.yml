@@ -1,7 +1,8 @@
 # 依存の更新。週に1回、PR を作る。PR は .github/workflows/check.yml が確かめる。
 # 公開から間もない版は見送られる。待ち時間は、npm が1日、GitHub Actions が Dependabot の既定の3日。
 #
-# package.json の Node.js（devEngines.runtime）と pnpm（packageManager）は対象外なので、手で上げる。
+# package.json の Node.js（devEngines.runtime）と pnpm（packageManager）、release.yml の mise は
+# 対象外なので、手で上げる。
 version: 2
 
 updates:

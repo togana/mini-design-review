@@ -6,7 +6,7 @@
 #   4. npm に公開できたら、同じタグのデモを GitHub Pages に公開する。
 #
 # npm のトークンは置かない。npm の Trusted Publishing が、このファイル名（release.yml）の workflow から
-# の公開だけを認める。ファイル名を変えるときは、npm 側の登録も作り直す。
+# の公開だけを認める。ファイル名や publish の environment の名前を変えるときは、npm 側の登録も作り直す。
 # 失敗した公開は、Actions の画面の「Run workflow」でタグを指定してやり直せる。
 #
 # tagpr は 自分用の GitHub App のトークンで動かす。GITHUB_TOKEN で作ったリリース PR では
@@ -116,6 +116,9 @@ jobs:
     if: ${{ !cancelled() && needs.test.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # 手動の実行では、ほかのブランチや古いタグにある release.yml も選べる。GitHub の設定でこの environment を
+    # main だけに限り、npm 側の登録もこの名前に限ると、main の release.yml からしか公開できない
+    environment: npm
     permissions:
       contents: read
       id-token: write # npm の Trusted Publishing に要る
@@ -126,10 +129,22 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
+          fetch-depth: 0 # 次の検査で main の履歴を見る
+
+      # 手動の実行ではどのタグも指定できる。タグの中身（mise.toml など）を使う前に確かめる
+      - name: タグが main にあるコミットか確かめる
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$TAG のコミットは main にありません。"
+            exit 1
+          fi
 
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           cache: false
+          # 公開できるジョブなので、版を固定する。sha256 は、展開した linux-x64 の mise のもの
+          version: 2026.12.14
+          sha256: 84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a
 
       - name: タグと package.json の版がそろっているか確かめる
         run: |

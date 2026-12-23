@@ -280,6 +280,47 @@ test("tells the files around an element, nearest first", async ({ page }) => {
   );
 });
 
+// A form answers to the names of its fields before its own properties, so
+// `form.id` can be an <input>, and `form.parentElement` one inside of it.
+for (const name of [
+  "parentElement",
+  "children",
+  "id",
+  "localName",
+  "textContent",
+]) {
+  test(`comments on a form that has a field named ${name}`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const box = await setFixture(
+      page,
+      `<div data-mdr-src="page.tsx:1:1">
+        <form id="order" data-mdr-src="form.tsx:2:3" style="height: 90px">
+          <b>注文</b><input type="hidden" name="${name}">
+        </form>
+      </div>`,
+    );
+    await comment(page, box.locator("form"), "広げる");
+    await comment(page, box.locator("b"), "太くする", 2);
+    await expectPinOn(
+      page.getByRole("button", { name: "#1 広げる" }),
+      box.locator("form"),
+    );
+
+    await toolbar(page)
+      .getByRole("button", { name: /^プロンプトをコピー/ })
+      .click();
+    const prompt = await readClipboard(page);
+    expect(prompt).toContain("## 1. <form> on /\n");
+    expect(prompt).toContain('- selector: "form#order"\n- text: "注文"\n');
+    expect(prompt).toContain('- selector: "form#order > b"\n');
+    expect(
+      prompt.match(/- file: form\.tsx:2:3\n(- note: .+\n)?- inside: page\./g),
+    ).toHaveLength(2);
+  });
+}
+
 test("tells both positions when the match may be another element with the same text", async ({
   page,
 }) => {

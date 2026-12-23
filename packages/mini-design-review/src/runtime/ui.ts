@@ -8,6 +8,7 @@ import {
   resolve,
 } from "./anchor.js";
 import { type DockSlot, nearestSlot, parseSlot } from "./dock.js";
+import { parentOf, read, rectOf } from "./dom.js";
 import { readEnv } from "./env.js";
 import { type Guard, guardEvents, isByUser } from "./guard.js";
 import { icons } from "./icons.js";
@@ -885,11 +886,11 @@ export function createApp({
   function revealThread(thread: ReviewThread) {
     showThread(thread.id);
     const target = resolve(thread.anchor);
-    const rect = target?.el.getBoundingClientRect();
+    const rect = target && rectOf(target.el);
     const offscreen =
       rect && (rect.bottom < 0 || rect.top > window.innerHeight);
     if (offscreen || (target && pointFor(thread.anchor, target).clipped))
-      target!.el.scrollIntoView({ block: "center" });
+      read(target!.el, "scrollIntoView").call(target!.el, { block: "center" });
   }
 
   function stepThread(step: number) {
@@ -1259,15 +1260,16 @@ export function createApp({
 
   function highlight(x: number, y: number) {
     const target = elementUnder(x, y);
-    const rect = target.getBoundingClientRect();
+    const rect = rectOf(target);
     const box = el.highlight;
     box.hidden = false;
     box.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
     box.style.width = `${rect.width}px`;
     box.style.height = `${rect.height}px`;
     const source = findSource(target);
+    const id = read(target, "id");
     const parts = [
-      target.localName + (target.id ? `#${target.id}` : ""),
+      read(target, "localName") + (id ? `#${id}` : ""),
       `${Math.round(rect.width)}×${Math.round(rect.height)}`,
     ];
     if (source) parts.push(shortSource(source.loc));
@@ -1294,19 +1296,19 @@ export function createApp({
     for (
       let node: Element | null = elementUnder(e.clientX, e.clientY);
       node && node !== document.body && node !== document.documentElement;
-      node = node.parentElement
+      node = parentOf(node)
     ) {
       const style = getComputedStyle(node);
       const y =
         e.deltaY &&
         /auto|scroll/.test(style.overflowY) &&
-        node.scrollHeight > node.clientHeight;
+        read(node, "scrollHeight") > read(node, "clientHeight");
       const x =
         e.deltaX &&
         /auto|scroll/.test(style.overflowX) &&
-        node.scrollWidth > node.clientWidth;
+        read(node, "scrollWidth") > read(node, "clientWidth");
       if (x || y) {
-        node.scrollBy(e.deltaX, e.deltaY);
+        read(node, "scrollBy").call(node, e.deltaX, e.deltaY);
         e.preventDefault();
         return;
       }

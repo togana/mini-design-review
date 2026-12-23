@@ -1,12 +1,32 @@
 import { t } from "./text.js";
 import type { ReviewAnchor, ReviewEnv, ReviewThread } from "./types.js";
 
-const PLAIN_FILE = /^[\w.@()[\]+\-/ $~]+:\d+(?::\d+)?$/;
+// Any of these can hold what somebody else wrote: a page may show their markup,
+// and a store may be shared. What is not plain is quoted, so that it stays on
+// its line and does not read as a part of the prompt.
+const PLAIN_FILE = /^[\w.@()[\]+\-/$~]{1,200}\.\w{1,9}:\d+(?::\d+)?$/;
+const PLAIN_TAG = /^[A-Za-z][A-Za-z0-9-]{0,39}$/;
+const PLAIN_URL = /^[\w\-.~:/?#[\]@!$&'()*+,;=%]{1,2000}$/;
 const PLAIN_NAME = /^[A-Za-z][\w .]{0,39}$/;
 const PLAIN_ID = /^[\w-]+$/;
 
 const quote = (value: unknown, max = 200) =>
   JSON.stringify(String(value).slice(0, max));
+
+const unlessPlain = (plain: RegExp, max: number) => (value: unknown) =>
+  plain.test(String(value)) ? String(value) : quote(value, max);
+
+const position = unlessPlain(PLAIN_FILE, 300);
+const tagName = unlessPlain(PLAIN_TAG, 60);
+const address = unlessPlain(PLAIN_URL, 2000);
+
+const sizeLine = (
+  name: string,
+  size: { w: unknown; h: unknown } | null | undefined,
+): string[] =>
+  Number.isFinite(size?.w) && Number.isFinite(size?.h)
+    ? [`- ${name}: ${size!.w}x${size!.h}`]
+    : [];
 
 function envLines(
   env: { [K in keyof ReviewEnv]?: unknown } | null | undefined,
@@ -53,12 +73,11 @@ export function buildPrompt(
 ): string {
   const list = [...threads].sort(byPageThenTime);
   if (!list.length) return "";
-  const position = (loc: string) => (PLAIN_FILE.test(loc) ? loc : quote(loc));
   const lines = [t.promptTitle(list.length), "", t.promptIntro, ""];
   list.forEach((thread, index) => {
     const a: Partial<ReviewAnchor> = thread.anchor ?? {};
     lines.push(
-      `## ${index + 1}. <${a.tag ?? "element"}> on ${thread.path}`,
+      `## ${index + 1}. <${tagName(a.tag ?? "element")}> on ${address(thread.path)}`,
       "",
     );
     for (const c of thread.comments) {
@@ -71,14 +90,15 @@ export function buildPrompt(
     lines.push(`- id: ${PLAIN_ID.test(id) ? id : quote(id)}`);
     if (a.source) {
       lines.push(`- file: ${position(a.source)}`);
-      if (a.sourceDepth) {
+      const depth = Number(a.sourceDepth);
+      if (depth > 0) {
         lines.push(
-          `- note: the clicked element has no source position; file is its nearest annotated ancestor (<${a.sourceTag ?? "?"}>, ${a.sourceDepth} level${a.sourceDepth === 1 ? "" : "s"} up)`,
+          `- note: the clicked element has no source position; file is its nearest annotated ancestor (<${tagName(a.sourceTag ?? "element")}>, ${depth} level${depth === 1 ? "" : "s"} up)`,
         );
       }
       if (Array.isArray(a.inside) && a.inside.length)
         lines.push(
-          `- inside: ${a.inside.map((loc) => position(String(loc))).join(", ")}`,
+          `- inside: ${a.inside.map((loc) => position(loc)).join(", ")}`,
         );
     } else {
       lines.push(
@@ -94,14 +114,15 @@ export function buildPrompt(
       lines.push(
         `- note: file was ${position(from)} when this comment was written; the element was found again by its text, so check that it is the right one`,
       );
-    lines.push(`- url: ${origin}${thread.path}${thread.search ?? ""}`);
+    lines.push(
+      `- url: ${address(origin + thread.path + (thread.search ?? ""))}`,
+    );
     if (a.selector) lines.push(`- selector: ${quote(a.selector, 400)}`);
     if (a.text) lines.push(`- text: ${quote(a.text)}`);
     if (a.label) lines.push(`- label: ${quote(a.label)}`);
     if (a.role) lines.push(`- role: ${quote(a.role, 60)}`);
-    if (a.size) lines.push(`- size: ${a.size.w}x${a.size.h}`);
-    if (thread.viewport)
-      lines.push(`- viewport: ${thread.viewport.w}x${thread.viewport.h}`);
+    lines.push(...sizeLine("size", a.size));
+    lines.push(...sizeLine("viewport", thread.viewport));
     lines.push(...envLines(thread.env));
     lines.push("");
   });

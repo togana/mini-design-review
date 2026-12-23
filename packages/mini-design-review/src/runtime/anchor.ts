@@ -1,4 +1,5 @@
 import { SOURCE_ATTR } from "../source-attr.js";
+import { attributeOf, parentOf, read, rectOf } from "./dom.js";
 import type { ReviewAnchor } from "./types.js";
 
 export interface Target {
@@ -27,12 +28,8 @@ export function findSource(
   el: Element,
 ): { loc: string; depth: number; el: Element } | null {
   let depth = 0;
-  for (
-    let cur: Element | null = el;
-    cur && cur.nodeType === 1;
-    cur = cur.parentElement, depth++
-  ) {
-    const loc = cur.getAttribute(SOURCE_ATTR);
+  for (let cur: Element | null = el; cur; cur = parentOf(cur), depth++) {
+    const loc = attributeOf(cur, SOURCE_ATTR);
     if (loc) return { loc, depth, el: cur };
   }
   return null;
@@ -42,20 +39,24 @@ export function selectorOf(el: Element): string {
   const parts: string[] = [];
   for (
     let cur: Element | null = el;
-    cur && cur.nodeType === 1 && cur !== document.documentElement;
-    cur = cur.parentElement
+    cur && cur !== document.documentElement;
+    cur = parentOf(cur)
   ) {
     if (cur === document.body) {
       parts.unshift("body");
       break;
     }
-    const tag = cur.localName;
-    if (cur.id && stableId(cur.id)) {
-      parts.unshift(`${tag}#${CSS.escape(cur.id)}`);
+    const tag = read(cur, "localName");
+    const id = read(cur, "id");
+    if (id && stableId(id)) {
+      parts.unshift(`${tag}#${CSS.escape(id)}`);
       break;
     }
-    const same = cur.parentElement
-      ? [...cur.parentElement.children].filter((n) => n.localName === tag)
+    const parent = parentOf(cur);
+    const same = parent
+      ? [...read(parent, "children")].filter(
+          (n) => read(n, "localName") === tag,
+        )
       : [];
     parts.unshift(
       same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(cur) + 1})` : tag,
@@ -82,11 +83,11 @@ function insideOf(source: { loc: string; el: Element }): string[] {
   const inside: string[] = [];
   let file = fileOf(source.loc);
   for (
-    let outer = source.el.parentElement;
+    let outer = parentOf(source.el);
     outer && inside.length < INSIDE_MAX;
-    outer = outer.parentElement
+    outer = parentOf(outer)
   ) {
-    const loc = outer.getAttribute(SOURCE_ATTR);
+    const loc = attributeOf(outer, SOURCE_ATTR);
     if (!loc || fileOf(loc) === file) continue;
     inside.push(loc);
     file = fileOf(loc);
@@ -104,32 +105,32 @@ function sourceOf(
   return {
     source: source?.loc ?? null,
     sourceDepth: source?.depth ?? 0,
-    sourceTag: source?.el.localName ?? null,
+    sourceTag: source ? read(source.el, "localName") : null,
     sourceIndex: source ? indexAt(source) : 0,
     inside: source ? insideOf(source) : [],
   };
 }
 
 const textOf = (el: Element) =>
-  (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 120);
+  (read(el, "textContent") || "").trim().replace(/\s+/g, " ").slice(0, 120);
 
 const labelOf = (el: Element) =>
-  el.getAttribute("aria-label") ||
-  el.getAttribute("title") ||
-  el.getAttribute("alt");
+  attributeOf(el, "aria-label") ||
+  attributeOf(el, "title") ||
+  attributeOf(el, "alt");
 
 export function describe(
   el: Element,
   point: { x: number; y: number },
 ): ReviewAnchor {
-  const rect = el.getBoundingClientRect();
+  const rect = rectOf(el);
   return {
     ...sourceOf(el),
     selector: selectorOf(el),
-    tag: el.localName,
-    id: el.id || null,
+    tag: read(el, "localName"),
+    id: read(el, "id") || null,
     text: textOf(el),
-    role: el.getAttribute("role"),
+    role: attributeOf(el, "role"),
     label: labelOf(el),
     offset: {
       x: clamp01((point.x - rect.left) / rect.width),
@@ -145,7 +146,8 @@ export function describe(
 
 /** Whether the element is the one the comment was written on. Null when nothing was saved that could tell. */
 function isSame(anchor: ReviewAnchor, el: Element): boolean | null {
-  if (anchor.id && stableId(anchor.id) && el.id !== anchor.id) return false;
+  if (anchor.id && stableId(anchor.id) && read(el, "id") !== anchor.id)
+    return false;
   if (anchor.text) return textOf(el) === anchor.text;
   if (anchor.label) return labelOf(el) === anchor.label;
   return anchor.id && stableId(anchor.id) ? true : null;
@@ -189,7 +191,7 @@ export function resolve(anchor: ReviewAnchor): Target | null {
   let bySelector: Element | null = null;
   try {
     const el = anchor.selector ? document.querySelector(anchor.selector) : null;
-    if (el?.localName === anchor.tag) bySelector = el;
+    if (el && read(el, "localName") === anchor.tag) bySelector = el;
   } catch {}
 
   const annotated = !!anchor.source && !anchor.sourceDepth;
@@ -198,7 +200,8 @@ export function resolve(anchor: ReviewAnchor): Target | null {
     : bySelector;
   const same = saved ? isSame(anchor, saved) : false;
   if (
-    saved?.localName === anchor.tag &&
+    saved &&
+    read(saved, "localName") === anchor.tag &&
     (same !== false || anchor.tag === "body")
   )
     return { el: saved, exact: true, fit: "same" };
@@ -231,14 +234,14 @@ export function refresh(
 
 function isClipped(el: Element, x: number, y: number): boolean {
   for (
-    let node: Element | null = el.parentElement;
+    let node = parentOf(el);
     node && node !== document.body && node !== document.documentElement;
-    node = node.parentElement
+    node = parentOf(node)
   ) {
     const style = getComputedStyle(node);
     if (style.overflowX === "visible" && style.overflowY === "visible")
       continue;
-    const rect = node.getBoundingClientRect();
+    const rect = rectOf(node);
     if (style.overflowX !== "visible" && (x < rect.left || x > rect.right))
       return true;
     if (style.overflowY !== "visible" && (y < rect.top || y > rect.bottom))
@@ -252,7 +255,7 @@ export function pointFor(
   target: Target | null,
 ): PinPoint {
   if (target) {
-    const rect = target.el.getBoundingClientRect();
+    const rect = rectOf(target.el);
     if (rect.width || rect.height) {
       const x =
         rect.left + (target.exact ? (anchor.offset?.x ?? 0) * rect.width : 8);

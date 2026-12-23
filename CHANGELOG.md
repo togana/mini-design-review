@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.3.2](https://github.com/togana/mini-design-review/compare/v0.3.1...v0.3.2) - 2026-12-23
+
+- chore: CI のブラウザのテストを Playwright の公式イメージで動かす by @togana in https://github.com/togana/mini-design-review/pull/27
+- fix: 公開のジョブで依存のコードを動かさず、コメント一覧から別のサイトへ移らないようにする by @togana in https://github.com/togana/mini-design-review/pull/29
+- fix: 入力欄の名前でコメントが壊れるのと、プロンプトに他人の文が紛れ込むのを直す by @togana in https://github.com/togana/mini-design-review/pull/30
+- chore: main にないタグの公開を止め、公開のジョブの mise の版を固定する by @togana in https://github.com/togana/mini-design-review/pull/31
+
 ## [v0.3.1](https://github.com/togana/mini-design-review/compare/v0.3.0...v0.3.1) - 2026-12-22
 
 - feat: スマートフォンで、編集と削除のボタンを見えるようにし、押しやすい大きさにする by @togana in https://github.com/togana/mini-design-review/pull/25

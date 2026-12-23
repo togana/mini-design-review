@@ -137,17 +137,27 @@ async function comment(page: Page, target: Locator, text: string, n = 1) {
   ).toBeVisible();
 }
 
+const editSavedThread = (
+  page: Page,
+  { anchor, ...patch }: { anchor?: Record<string, unknown>; path?: string },
+) =>
+  page.evaluate(
+    ([anchor, patch]) => {
+      for (const key of Object.keys(localStorage)) {
+        const saved = localStorage.getItem(key)!;
+        if (!saved.includes('"anchor"')) continue;
+        const threads = JSON.parse(saved);
+        Object.assign(threads[0], patch);
+        Object.assign(threads[0].anchor, anchor);
+        localStorage.setItem(key, JSON.stringify(threads));
+      }
+    },
+    [anchor, patch],
+  );
+
 /** Rewrites the saved comment, as if the source had changed since it was written. */
-const editSavedAnchor = (page: Page, patch: Record<string, unknown>) =>
-  page.evaluate((patch) => {
-    for (const key of Object.keys(localStorage)) {
-      const saved = localStorage.getItem(key)!;
-      if (!saved.includes('"anchor"')) continue;
-      const threads = JSON.parse(saved);
-      Object.assign(threads[0].anchor, patch);
-      localStorage.setItem(key, JSON.stringify(threads));
-    }
-  }, patch);
+const editSavedAnchor = (page: Page, anchor: Record<string, unknown>) =>
+  editSavedThread(page, { anchor });
 
 async function copyPrompt(page: Page): Promise<string> {
   await toolbar(page)
@@ -833,6 +843,35 @@ test("goes to the query a comment was written on when it is not on this one", as
     page.getByText("b の文"),
   );
 });
+
+// A store the app passes in may be shared, so the path is not the reader's own.
+for (const path of [
+  "//elsewhere.invalid/page",
+  "javascript:document.title='ran'//elsewhere.invalid/page",
+]) {
+  test(`stays on this site when a comment was saved with the path ${path}`, async ({
+    page,
+  }) => {
+    await page.route("**/elsewhere.invalid/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "" }),
+    );
+    await page.goto("/");
+    const { host } = new URL(page.url());
+    await comment(page, page.getByRole("heading", { level: 1 }), "見出し");
+    await editSavedThread(page, { path });
+    await page.reload();
+
+    await toolbar(page).getByRole("button", { name: "コメント一覧" }).click();
+    await page.getByRole("button", { name: "すべて", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "コメント一覧" })
+      .getByRole("button", { name: "見出し" })
+      .click();
+    await expect(page).toHaveURL(
+      (url) => url.host === host && url.pathname.includes("elsewhere.invalid"),
+    );
+  });
+}
 
 test("moves only once when the page drops the query", async ({ page }) => {
   await openTabs(page, "?tab=b");
